@@ -28,5 +28,8 @@ Thumbs.db
 # Prisma generated artifacts (if custom output used)
 server/prisma/migrations/dev.db
 
+# Uploaded private learner documents (never commit PII)
+server/uploads/
+
 # Pre-existing separate CRA project (kept untouched)
 firstgear/

@@ -12,10 +12,10 @@ import { useHealthCheck } from '../hooks/useHealthCheck';
 import { formatTimestamp, formatUptime } from '../utils/formatters';
 
 const phaseChecklist = [
-  { phase: 'Phase 1', title: 'Project Setup & Architecture', status: 'In Progress' },
-  { phase: 'Phase 2', title: 'Database Schema, Auth & RBAC', status: 'Upcoming' },
-  { phase: 'Phase 3', title: 'Learner, Enquiry & Course Management', status: 'Upcoming' },
-  { phase: 'Phase 4', title: 'Instructor, Vehicle & Lesson Scheduling', status: 'Upcoming' },
+  { phase: 'Phase 1', title: 'Project Setup & Architecture', status: 'Done' },
+  { phase: 'Phase 2', title: 'Database Schema, Auth & RBAC', status: 'Done' },
+  { phase: 'Phase 3', title: 'Learner, Enquiry & Course Management', status: 'Done' },
+  { phase: 'Phase 4', title: 'Instructor, Vehicle & Lesson Scheduling', status: 'Done' },
   { phase: 'Phase 5', title: 'Learning Progress & Theory Tests', status: 'Upcoming' },
   { phase: 'Phase 6', title: 'Licence & RTO Management', status: 'Upcoming' },
   { phase: 'Phase 7', title: 'Finance & Fleet Management', status: 'Upcoming' },
@@ -36,8 +36,8 @@ export default function SystemStatusPage() {
         <div>
           <h2 className="text-xl font-semibold text-navy-900">Phase 1 System Verification</h2>
           <p className="mt-1 text-sm text-slate-600">
-            Live connectivity check between the React (Vite) frontend, Express API, and PostgreSQL
-            database via Prisma.
+            Live connectivity check between the React (Vite) frontend, Express API, and Neon
+            Serverless PostgreSQL via Prisma.
           </p>
         </div>
 
@@ -73,7 +73,7 @@ export default function SystemStatusPage() {
             <p className="mt-0.5">
               Frontend requests are proxied cleanly to Express, and Prisma executed{' '}
               <code className="rounded bg-brand-100 px-1.5 py-0.5 text-xs font-mono">SELECT 1</code>{' '}
-              against PostgreSQL successfully.
+              against Neon PostgreSQL successfully.
             </p>
           </div>
         </div>
@@ -89,12 +89,12 @@ export default function SystemStatusPage() {
           tone={loading ? 'neutral' : apiConnected ? 'success' : 'danger'}
         />
         <StatusCard
-          title="PostgreSQL (Prisma)"
+          title="Neon PostgreSQL"
           value={loading ? 'Checking...' : dbConnected ? 'Connected' : 'Disconnected'}
           subtitle={
             dbConnected
               ? `Query latency: ${health.database.latencyMs} ms`
-              : dbError || 'Verify server/.env credentials'
+              : dbError || 'Verify Neon URLs in server/.env'
           }
           icon={Database}
           tone={loading ? 'neutral' : dbConnected ? 'success' : 'warning'}
@@ -163,6 +163,36 @@ export default function SystemStatusPage() {
                   : '—'}
               </dd>
             </div>
+            <div className="flex items-center justify-between py-2.5">
+              <dt className="text-slate-500">Pooled Runtime URL</dt>
+              <dd className="font-medium text-navy-900">
+                {loading
+                  ? '—'
+                  : health?.database?.pooledRuntimeConfigured
+                    ? 'Configured'
+                    : 'Not configured'}
+              </dd>
+            </div>
+            <div className="flex items-center justify-between py-2.5">
+              <dt className="text-slate-500">Direct Migration URL</dt>
+              <dd className="font-medium text-navy-900">
+                {loading
+                  ? '—'
+                  : health?.database?.directMigrationConfigured
+                    ? 'Configured'
+                    : 'Not configured'}
+              </dd>
+            </div>
+            <div className="flex items-center justify-between py-2.5">
+              <dt className="text-slate-500">SSL Mode Required</dt>
+              <dd className="font-medium text-navy-900">
+                {loading
+                  ? '—'
+                  : health?.database?.sslRequired
+                    ? 'Yes'
+                    : 'No / Missing'}
+              </dd>
+            </div>
           </dl>
         </section>
 
@@ -184,9 +214,11 @@ export default function SystemStatusPage() {
                 </div>
                 <span
                   className={`shrink-0 rounded-full px-2 py-0.5 font-medium ${
-                    item.status === 'In Progress'
-                      ? 'bg-brand-100 text-brand-800'
-                      : 'bg-slate-200/70 text-slate-600'
+                    item.status === 'Done'
+                      ? 'bg-brand-50 text-brand-700'
+                      : item.status === 'In Progress'
+                        ? 'bg-sky-50 text-sky-700'
+                        : 'bg-slate-200/70 text-slate-600'
                   }`}
                 >
                   {item.status}

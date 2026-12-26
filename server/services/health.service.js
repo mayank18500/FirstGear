@@ -1,12 +1,33 @@
 const prisma = require('../config/prisma');
 const env = require('../config/env');
 
+const isPlaceholderUrl = (url) =>
+  !url || url.includes('NEON_USER') || url.includes('NEON_PASSWORD') || url.includes('ep-your-project');
+
+const getConnectionMeta = () => {
+  const hasRuntimeUrl = Boolean(env.databaseUrl) && !isPlaceholderUrl(env.databaseUrl);
+  const hasDirectUrl = Boolean(env.directUrl) && !isPlaceholderUrl(env.directUrl);
+  const usesPooler = hasRuntimeUrl && env.databaseUrl.includes('-pooler');
+  const usesSsl = hasRuntimeUrl && env.databaseUrl.includes('sslmode=require');
+
+  return {
+    provider: 'neon-postgresql',
+    pooledRuntimeConfigured: hasRuntimeUrl && usesPooler,
+    directMigrationConfigured: hasDirectUrl,
+    sslRequired: usesSsl,
+  };
+};
+
 const checkDatabaseConnection = async () => {
-  if (!env.databaseUrl) {
+  const meta = getConnectionMeta();
+
+  if (!env.databaseUrl || isPlaceholderUrl(env.databaseUrl)) {
     return {
       status: 'disconnected',
       latencyMs: null,
-      error: 'DATABASE_URL is not configured in server/.env',
+      error:
+        'DATABASE_URL in server/.env is missing or still uses placeholder Neon credentials.',
+      ...meta,
     };
   }
 
@@ -17,17 +38,25 @@ const checkDatabaseConnection = async () => {
       status: 'connected',
       latencyMs: Date.now() - startedAt,
       error: null,
+      ...meta,
     };
   } catch (err) {
-    // Avoid exposing database credentials or raw connection strings
-    let safeMessage = 'Unable to connect to PostgreSQL database.';
+    // Never expose database credentials, hostnames, or raw connection strings
+    let safeMessage = 'Unable to connect to Neon PostgreSQL database.';
     if (err && typeof err.message === 'string') {
-      if (err.message.includes('Authentication failed')) {
-        safeMessage = 'PostgreSQL authentication failed. Verify credentials in server/.env.';
-      } else if (err.message.includes('does not exist')) {
-        safeMessage = 'Target database does not exist yet. Create the "firstgear" database in pgAdmin 4 or psql.';
-      } else if (err.message.includes("Can't reach database server")) {
-        safeMessage = 'PostgreSQL server is unreachable at the configured host/port.';
+      const msg = err.message;
+      if (msg.includes('Authentication failed')) {
+        safeMessage = 'Neon authentication failed. Verify DATABASE_URL credentials in server/.env.';
+      } else if (msg.includes('does not exist')) {
+        safeMessage = 'Target Neon database does not exist. Verify the database name in DATABASE_URL.';
+      } else if (msg.includes('prepared statement')) {
+        safeMessage =
+          'PgBouncer prepared statement conflict detected. Add &pgbouncer=true to your pooled DATABASE_URL.';
+      } else if (msg.includes('SSL') || msg.includes('TLS')) {
+        safeMessage = 'SSL/TLS error connecting to Neon. Ensure sslmode=require is set in DATABASE_URL.';
+      } else if (msg.includes("Can't reach database server") || msg.includes('ENOTFOUND')) {
+        safeMessage =
+          'Neon database server is unreachable. Check your internet connection, Neon project status, and DATABASE_URL.';
       }
     }
 
@@ -35,6 +64,7 @@ const checkDatabaseConnection = async () => {
       status: 'disconnected',
       latencyMs: Date.now() - startedAt,
       error: safeMessage,
+      ...meta,
     };
   }
 };
@@ -45,7 +75,7 @@ const getHealthStatus = async () => {
   return {
     service: 'firstgear-api',
     version: '1.0.0',
-    phase: 'Phase 1 - Foundation & Connectivity',
+    phase: 'Phase 4 - Instructor, Vehicle & Scheduling Management',
     environment: env.nodeEnv,
     status: database.status === 'connected' ? 'healthy' : 'degraded',
     uptimeSeconds: Math.floor(process.uptime()),

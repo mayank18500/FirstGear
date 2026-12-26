@@ -2,140 +2,138 @@
 
 A centralized, full-stack web platform for managing end-to-end operations of a driving school: enquiries, learner registrations, courses, scheduling (with conflict prevention), instructor assessments, theory practice tests, licence/RTO tracking, finance, fleet management, and analytics.
 
-> **Language policy:** JavaScript and JSX only. No TypeScript anywhere in this repository.
+> **Language policy:** JavaScript and JSX only (CommonJS on the backend). No TypeScript anywhere in this repository.
 
 ## Tech Stack
 
 ### Frontend (`client/`)
 - **React 18** (JSX) + **Vite 6**
-- **Tailwind CSS 3** (utility-first styling, light navy/slate + green accent theme)
-- **React Router DOM 6** (routing)
-- **Axios** (HTTP client with credentials)
-- **React Context API** (global state; authentication added in Phase 2)
+- **Tailwind CSS 3** (light SaaS theme: white surfaces, navy/slate typography, green accent)
+- **React Router DOM 6** (role-protected routes)
+- **Axios** (in-memory JWT bearer header + single-flight `401` refresh interceptor)
+- **React Context API** (`AuthContext` + `AppContext`)
 - **Lucide React** (icons)
 
 ### Backend (`server/`)
 - **Node.js** + **Express 4** (CommonJS)
-- **Prisma ORM 6** + **PostgreSQL**
-- **Helmet**, **CORS**, **Morgan**, **Cookie Parser**, **express-rate-limit**
-- **dotenv** for environment configuration
-- *(Phase 2 adds `bcrypt`, `jsonwebtoken`, and `zod`)*
+- **Prisma ORM 6** + **Neon Serverless PostgreSQL**
+- **Authentication & Security**: `bcrypt`, `jsonwebtoken`, `zod`, `cookie-parser`, `helmet`, `cors`, `morgan`, `express-rate-limit`
+- **File Uploads**: `multer` (private disk storage outside public web root, UUID keys, MIME/size validation, auth-checked download route)
 
 ### Database
-- **PostgreSQL 15+** (managed visually via **pgAdmin 4**)
+- **Neon Serverless PostgreSQL** (cloud-hosted — no local PostgreSQL required)
+  - `DATABASE_URL` — Pooled connection (`-pooler` host, `sslmode=require&pgbouncer=true`) for runtime
+  - `DIRECT_URL` — Direct unpooled connection (`sslmode=require`) for Prisma migrations
+- **pgAdmin 4** (optional) — connect directly to Neon using your unpooled URL details
 
 ## Project Structure
 
 ```text
 ODOO/
 ├── client/                    # React + Vite + Tailwind CSS (JSX)
-│   ├── index.html
-│   ├── vite.config.js         # Proxies /api -> http://localhost:5000
-│   ├── tailwind.config.js
-│   ├── postcss.config.js
-│   ├── .env.example
 │   └── src/
-│       ├── components/
-│       ├── context/
-│       ├── hooks/
-│       ├── layouts/
-│       ├── pages/
-│       ├── services/
-│       ├── utils/
-│       ├── App.jsx
-│       └── main.jsx
-├── server/                    # Node.js + Express (CommonJS) + Prisma
-│   ├── config/
-│   ├── controllers/
-│   ├── middleware/
+│       ├── components/        # StatusCard, ProtectedRoute, CoursesGrid
+│       ├── context/           # AppContext, AuthContext
+│       ├── hooks/             # useHealthCheck
+│       ├── layouts/           # AuthLayout, MainLayout
+│       ├── pages/             # Login, Register, Dashboard, Enquiries, Learners,
+│       │                      # LearnerDetail (/profile), Courses, SystemStatus
+│       ├── services/          # api.js (Axios + interceptors + domain clients)
+│       └── utils/             # formatters.js
+├── server/                    # Node.js + Express (CommonJS) + Prisma + Neon
+│   ├── config/                # env.js, prisma.js
+│   ├── controllers/           # health, auth, user, course, enquiry, learner, enrollment, document
+│   ├── middleware/            # auth, validate, upload, errorHandler, rateLimiter
 │   ├── prisma/
-│   │   └── schema.prisma
-│   ├── routes/
-│   ├── services/
-│   ├── utils/
-│   ├── validators/
-│   ├── .env.example
+│   │   ├── migrations/        # init_phase2, phase3_enquiries
+│   │   ├── schema.prisma
+│   │   └── seed.js            # 4 roles + 4 courses + optional env-configured admin
+│   ├── routes/                # Express routers mounted under /api
+│   ├── services/              # Business logic separated from controllers
+│   ├── uploads/documents/     # Private uploaded files (gitignored)
+│   ├── utils/                 # apiResponse, appError, codes, token
+│   ├── validators/            # Zod schemas
 │   └── server.js
-├── DEVELOPMENT_CHECKLIST.md
+├── API_DOCS.md                # Full REST API reference (Phases 1–3)
+├── DEVELOPMENT_CHECKLIST.md   # 8-phase progress tracker
 └── README.md
 ```
 
-## Prerequisites
+## Setup & Running Locally
 
-- Node.js 18+ (tested with v24.12.0)
-- npm 9+
-- PostgreSQL 15+ running locally (default port `5432`)
-- pgAdmin 4 (optional, recommended for inspecting tables)
+### 1. Environment Variables (`server/.env`)
 
-## Phase 1 Setup Instructions
-
-### 1. Create the PostgreSQL database
-
-Open **pgAdmin 4** (or `psql`) and create a database named `firstgear`:
-
-```sql
-CREATE DATABASE firstgear;
-```
-
-### 2. Configure environment variables
-
-Backend (`server/.env`):
 ```env
 NODE_ENV=development
 PORT=5000
 CLIENT_URL=http://localhost:5173
-DATABASE_URL="postgresql://postgres:YOUR_PASSWORD@localhost:5432/firstgear?schema=public"
+
+# Neon Serverless PostgreSQL (server-side ONLY — never expose to React)
+DATABASE_URL="postgresql://USER:PASSWORD@ep-xxx-pooler.region.aws.neon.tech/neondb?sslmode=require&pgbouncer=true&connect_timeout=15"
+DIRECT_URL="postgresql://USER:PASSWORD@ep-xxx.region.aws.neon.tech/neondb?sslmode=require&connect_timeout=15"
+
+JWT_ACCESS_SECRET=replace-with-strong-access-secret
+JWT_REFRESH_SECRET=replace-with-strong-refresh-secret
+JWT_ACCESS_EXPIRES_IN=15m
+JWT_REFRESH_EXPIRES_IN=7d
+
+# Optional: bootstrap your first ADMIN account on seed
+# SEED_ADMIN_EMAIL=admin@firstgear.in
+# SEED_ADMIN_PASSWORD=StrongPassword123
 ```
-Copy from `server/.env.example` if `server/.env` does not exist and replace `YOUR_PASSWORD` with your PostgreSQL password.
 
 Frontend (`client/.env`):
 ```env
 VITE_API_BASE_URL=/api
 ```
-Using `/api` routes requests through Vite's development proxy to `http://localhost:5000`.
 
-### 3. Install dependencies and generate Prisma Client
+### 2. Install, Migrate & Seed
 
 ```powershell
 # Backend
 cd server
 npm install
 npm run prisma:generate
+npm run prisma:migrate:deploy   # or npm run prisma:migrate when creating new migrations
+npm run prisma:seed
 
 # Frontend
 cd ../client
 npm install
 ```
 
-### 4. Run the applications
+### 3. Run Both Apps
 
-Open two terminals:
-
-**Terminal 1 — Backend API (`http://localhost:5000`)**
 ```powershell
+# Terminal 1 (http://localhost:5000)
 cd server
 npm run dev
-```
 
-**Terminal 2 — Frontend App (`http://localhost:5173`)**
-```powershell
+# Terminal 2 (http://localhost:5173)
 cd client
 npm run dev
 ```
 
-### 5. Verify Phase 1
+## Default Seeded Courses
 
-- Visit `http://localhost:5000/api/health` in your browser or Postman.
-- Visit `http://localhost:5173` — the System Status page fetches `/api/health` through Vite's proxy and displays live Express API and PostgreSQL connectivity status.
+| Course | Fee | Lessons | Duration | Highlights |
+|---|---:|---:|---:|---|
+| Two-Wheeler | ₹3,500 | 10 | 30 min | Road-sign theory class |
+| Car Learner | ₹7,500 | 20 | 45 min | Home pickup, theory, 4 simulator sessions |
+| Car + Licence | ₹10,500 | 20 | 45 min | Car Learner + licence assistance, RTO booking, school car |
+| Refresher | ₹700 / lesson | 1 | 60 min | Per-lesson driving refresher |
 
-## Available Scripts
+## Scripts
 
 ### Backend (`server/`)
-- `npm run dev` — Start Express API with nodemon
-- `npm start` — Start Express API in Node
+- `npm run dev` — Run API with nodemon
+- `npm start` — Run API with node
+- `npm run prisma:validate` — Validate Prisma schema
 - `npm run prisma:generate` — Generate Prisma Client
-- `npm run prisma:validate` — Validate `prisma/schema.prisma`
-- `npm run prisma:migrate` — Run Prisma dev migrations (used starting Phase 2)
+- `npm run prisma:migrate` — Create & apply dev migration (`prisma migrate dev`)
+- `npm run prisma:migrate:deploy` — Apply pending migrations (`prisma migrate deploy`)
+- `npm run prisma:migrate:status` — Check migration status
+- `npm run prisma:seed` — Seed roles, courses, and optional bootstrap admin
 - `npm run prisma:studio` — Open Prisma Studio
 
 ### Frontend (`client/`)
@@ -143,7 +141,15 @@ npm run dev
 - `npm run build` — Build production bundle
 - `npm run preview` — Preview production build
 
+## Documentation
+
+- [API_DOCS.md](./API_DOCS.md) — Endpoint reference, RBAC matrix, request/response envelopes
+- [DEVELOPMENT_CHECKLIST.md](./DEVELOPMENT_CHECKLIST.md) — Live 8-phase checklist
+
 ## Current Status
 
-- **Phase 1: Project Setup and Architecture** — Implemented (pending user's PostgreSQL password / `firstgear` database creation if not yet created).
-- See [DEVELOPMENT_CHECKLIST.md](./DEVELOPMENT_CHECKLIST.md) for the full 8-phase tracker.
+- **Phase 1: Project Setup & Architecture** — Complete
+- **Phase 2: Database Design, Auth & RBAC** — Complete (migrated, seeded, E2E verified on Neon)
+- **Phase 3: Learner & Course Management** — Complete (migrated, E2E verified on Neon)
+- **Phase 4: Instructor, Vehicle & Scheduling Management** — Complete (`btree_gist` overlap constraints on Neon, 12 cars + 6 scooters seeded, business rules verified)
+- **Next**: Phase 5 — Learning and Progress Management

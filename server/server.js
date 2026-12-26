@@ -52,9 +52,13 @@ const startServer = async () => {
   const dbStatus = await checkDatabaseConnection();
 
   if (dbStatus.status === 'connected') {
-    console.log(`[DB] Connected to PostgreSQL (${dbStatus.latencyMs}ms)`);
+    console.log(`[DB] Connected to Neon PostgreSQL (${dbStatus.latencyMs}ms)`);
   } else {
     console.warn(`[DB] Warning: ${dbStatus.error}`);
+  }
+
+  if (!dbStatus.directMigrationConfigured) {
+    console.warn('[DB] Note: DIRECT_URL is missing or placeholder — required for Prisma migrations.');
   }
 
   const server = app.listen(env.port, () => {

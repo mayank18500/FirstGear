@@ -1,20 +1,81 @@
-import { BrowserRouter, Route, Routes } from 'react-router-dom';
+import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
 import { AppProvider } from './context/AppContext';
+import { AuthProvider } from './context/AuthContext';
+import ProtectedRoute from './components/ProtectedRoute';
 import MainLayout from './layouts/MainLayout';
+import LoginPage from './pages/LoginPage';
+import RegisterPage from './pages/RegisterPage';
+import DashboardPage from './pages/DashboardPage';
+import EnquiriesPage from './pages/EnquiriesPage';
+import LearnersPage from './pages/LearnersPage';
+import LearnerDetailPage from './pages/LearnerDetailPage';
+import CoursesPage from './pages/CoursesPage';
+import InstructorsPage from './pages/InstructorsPage';
+import VehiclesPage from './pages/VehiclesPage';
+import SchedulePage from './pages/SchedulePage';
 import SystemStatusPage from './pages/SystemStatusPage';
+import UnauthorizedPage from './pages/UnauthorizedPage';
 import NotFoundPage from './pages/NotFoundPage';
+
+const withLayout = (element, allowedRoles = null) => (
+  <ProtectedRoute allowedRoles={allowedRoles}>
+    <MainLayout>{element}</MainLayout>
+  </ProtectedRoute>
+);
 
 export default function App() {
   return (
     <AppProvider>
-      <BrowserRouter>
-        <MainLayout>
+      <AuthProvider>
+        <BrowserRouter>
           <Routes>
-            <Route path="/" element={<SystemStatusPage />} />
-            <Route path="*" element={<NotFoundPage />} />
+            {/* Public auth routes */}
+            <Route path="/login" element={<LoginPage />} />
+            <Route path="/register" element={<RegisterPage />} />
+            <Route path="/unauthorized" element={<UnauthorizedPage />} />
+
+            {/* Protected routes */}
+            <Route path="/dashboard" element={withLayout(<DashboardPage />)} />
+            <Route path="/schedule" element={withLayout(<SchedulePage />)} />
+            <Route path="/courses" element={withLayout(<CoursesPage />)} />
+            <Route path="/enquiries" element={withLayout(<EnquiriesPage />, ['ADMIN', 'STAFF'])} />
+            <Route path="/learners" element={withLayout(<LearnersPage />, ['ADMIN', 'STAFF'])} />
+            <Route
+              path="/instructors"
+              element={withLayout(<InstructorsPage />, ['ADMIN', 'STAFF'])}
+            />
+            <Route path="/vehicles" element={withLayout(<VehiclesPage />, ['ADMIN', 'STAFF'])} />
+            <Route
+              path="/learners/:id"
+              element={withLayout(<LearnerDetailPage />, ['ADMIN', 'STAFF', 'LEARNER'])}
+            />
+            <Route
+              path="/profile"
+              element={withLayout(<LearnerDetailPage selfMode />, ['LEARNER'])}
+            />
+
+            {/* Ops health monitor */}
+            <Route
+              path="/status"
+              element={
+                <MainLayout>
+                  <SystemStatusPage />
+                </MainLayout>
+              }
+            />
+
+            <Route path="/" element={<Navigate to="/dashboard" replace />} />
+            <Route
+              path="*"
+              element={
+                <MainLayout>
+                  <NotFoundPage />
+                </MainLayout>
+              }
+            />
           </Routes>
-        </MainLayout>
-      </BrowserRouter>
+        </BrowserRouter>
+      </AuthProvider>
     </AppProvider>
   );
 }
