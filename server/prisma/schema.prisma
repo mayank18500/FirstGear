@@ -123,6 +123,89 @@ enum ReminderStatus {
   DISMISSED
 }
 
+enum TheoryCategory {
+  ROAD_SIGNS
+  TRAFFIC_RULES
+  RIGHT_OF_WAY
+  SAFETY
+  PENALTIES
+}
+
+enum DifficultyLevel {
+  EASY
+  MEDIUM
+  HARD
+}
+
+enum LicenceVerificationStatus {
+  PENDING
+  VERIFIED
+  REJECTED
+}
+
+enum RtoTestResult {
+  SCHEDULED
+  PASSED
+  FAILED
+  ABSENT
+  CANCELLED
+}
+
+enum PaymentMethod {
+  CASH
+  CARD
+  UPI
+  BANK_TRANSFER
+}
+
+enum PaymentCategory {
+  COURSE_FEE
+  EXTRA_LESSON
+  GOVT_LICENCE_FEE
+  OTHER
+}
+
+enum PaymentStatus {
+  COMPLETED
+  PENDING
+  REFUNDED
+}
+
+enum ExpenseCategory {
+  FUEL
+  SERVICE
+  FINE
+  SALARY
+  RENT
+  UTILITIES
+  INSURANCE
+  OTHER
+}
+
+enum PayrollStatus {
+  PENDING
+  PAID
+}
+
+enum FineStatus {
+  UNPAID
+  PAID
+  DISPUTED
+}
+
+enum BreakdownSeverity {
+  LOW
+  MEDIUM
+  HIGH
+  CRITICAL
+}
+
+enum BreakdownStatus {
+  OPEN
+  IN_REPAIR
+  RESOLVED
+}
+
 // ============================================================================
 // Identity, Roles & Sessions
 // ============================================================================
@@ -158,7 +241,11 @@ model User {
   staff             Staff?
   refreshTokens     RefreshToken[]
   verifiedDocuments Document[]        @relation("DocumentVerifier")
+  verifiedLicences  LearnerLicence[]  @relation("LicenceVerifier")
   assignedEnquiries Enquiry[]         @relation("EnquiryAssignee")
+  recordedPayments  Payment[]         @relation("PaymentRecorder")
+  recordedExpenses  Expense[]         @relation("ExpenseRecorder")
+  reportedBreakdowns BreakdownReport[] @relation("BreakdownReporter")
   cancelledLessons  Lesson[]          @relation("LessonCanceller")
   reminders         BookingReminder[]
   auditLogs         AuditLog[]
@@ -222,15 +309,22 @@ model Learner {
   prefersWomanInstructor Boolean       @default(false) @map("prefers_woman_instructor")
   parentAccessEnabled    Boolean       @default(false) @map("parent_access_enabled")
   parentEmail            String?       @map("parent_email")
+  parentShareToken       String?       @unique @map("parent_share_token")
   status                 LearnerStatus @default(ACTIVE)
   createdAt              DateTime      @default(now()) @map("created_at")
   updatedAt              DateTime      @updatedAt @map("updated_at")
 
-  user          User         @relation(fields: [userId], references: [id], onDelete: Cascade)
-  enrollments   Enrollment[]
-  documents     Document[]
-  lessons       Lesson[]
-  sourceEnquiry Enquiry?
+  user               User                @relation(fields: [userId], references: [id], onDelete: Cascade)
+  enrollments        Enrollment[]
+  documents          Document[]
+  lessons            Lesson[]
+  assessments        LessonAssessment[]
+  theoryTestAttempts TheoryTestAttempt[]
+  learnerLicences    LearnerLicence[]
+  rtoTests           RtoTest[]
+  payments           Payment[]
+  invoices           Invoice[]
+  sourceEnquiry      Enquiry?
 
   @@index([status])
   @@map("learners")
@@ -253,8 +347,12 @@ model Instructor {
   createdAt         DateTime        @default(now()) @map("created_at")
   updatedAt         DateTime        @updatedAt @map("updated_at")
 
-  user    User     @relation(fields: [userId], references: [id], onDelete: Cascade)
-  lessons Lesson[]
+  user        User               @relation(fields: [userId], references: [id], onDelete: Cascade)
+  lessons     Lesson[]
+  assessments LessonAssessment[]
+  payroll     PayrollRecord[]
+  fines       TrafficFine[]
+  drivingLogs VehicleDrivingLog[]
 
   @@index([isActive])
   @@index([vehicleCategory])
@@ -327,9 +425,12 @@ model Enrollment {
   createdAt              DateTime         @default(now()) @map("created_at")
   updatedAt              DateTime         @updatedAt @map("updated_at")
 
-  learner Learner  @relation(fields: [learnerId], references: [id], onDelete: Restrict)
-  course  Course   @relation(fields: [courseId], references: [id], onDelete: Restrict)
-  lessons Lesson[]
+  learner  Learner   @relation(fields: [learnerId], references: [id], onDelete: Restrict)
+  course   Course    @relation(fields: [courseId], references: [id], onDelete: Restrict)
+  lessons  Lesson[]
+  rtoTests RtoTest[]
+  payments Payment[]
+  invoices Invoice[]
 
   @@index([learnerId])
   @@index([courseId])
@@ -418,7 +519,14 @@ model Vehicle {
   createdAt          DateTime         @default(now()) @map("created_at")
   updatedAt          DateTime         @updatedAt @map("updated_at")
 
-  lessons Lesson[]
+  lessons     Lesson[]
+  rtoTests    RtoTest[]
+  serviceLogs VehicleServiceLog[]
+  fuelLogs    FuelLog[]
+  fines       TrafficFine[]
+  drivingLogs VehicleDrivingLog[]
+  breakdowns  BreakdownReport[]
+  expenses    Expense[]
 
   @@index([vehicleType])
   @@index([status])
@@ -456,6 +564,7 @@ model Lesson {
   vehicle     Vehicle           @relation(fields: [vehicleId], references: [id], onDelete: Restrict)
   cancelledBy User?             @relation("LessonCanceller", fields: [cancelledById], references: [id], onDelete: SetNull)
   reminders   BookingReminder[]
+  assessment  LessonAssessment?
 
   @@index([learnerId, scheduledStart])
   @@index([instructorId, scheduledStart])
@@ -482,4 +591,329 @@ model BookingReminder {
   @@index([recipientUserId, status, scheduledFor])
   @@index([lessonId])
   @@map("booking_reminders")
+}
+
+// ============================================================================
+// Learning Progress, Skill Assessments & Theory Tests (Phase 5)
+// ============================================================================
+
+model LessonAssessment {
+  id                 String   @id @default(uuid())
+  lessonId           String   @unique @map("lesson_id")
+  learnerId          String   @map("learner_id")
+  instructorId       String   @map("instructor_id")
+  clutchControl      Int      @map("clutch_control")
+  steeringControl    Int      @map("steering_control")
+  brakingSmoothness  Int      @map("braking_smoothness")
+  laneDiscipline     Int      @map("lane_discipline")
+  parkingSkill       Int      @map("parking_skill")
+  trafficAwareness   Int      @map("traffic_awareness")
+  roadSignCompliance Int      @map("road_sign_compliance")
+  overallScore       Decimal  @map("overall_score") @db.Decimal(4, 2)
+  readyForTest       Boolean  @default(false) @map("ready_for_test")
+  feedback           String?
+  homework           String?
+  createdAt          DateTime @default(now()) @map("created_at")
+  updatedAt          DateTime @updatedAt @map("updated_at")
+
+  lesson     Lesson     @relation(fields: [lessonId], references: [id], onDelete: Cascade)
+  learner    Learner    @relation(fields: [learnerId], references: [id], onDelete: Cascade)
+  instructor Instructor @relation(fields: [instructorId], references: [id], onDelete: Restrict)
+
+  @@index([learnerId, createdAt])
+  @@index([instructorId])
+  @@map("lesson_assessments")
+}
+
+model TheoryQuestion {
+  id           String          @id @default(uuid())
+  code         String          @unique
+  category     TheoryCategory
+  difficulty   DifficultyLevel @default(EASY)
+  questionText String          @map("question_text")
+  options      Json
+  correctIndex Int             @map("correct_index")
+  explanation  String
+  signTag      String?         @map("sign_tag")
+  isActive     Boolean         @default(true) @map("is_active")
+  createdAt    DateTime        @default(now()) @map("created_at")
+  updatedAt    DateTime        @updatedAt @map("updated_at")
+
+  @@index([category])
+  @@index([isActive])
+  @@map("theory_questions")
+}
+
+model TheoryTestAttempt {
+  id             String   @id @default(uuid())
+  learnerId      String   @map("learner_id")
+  totalQuestions Int      @map("total_questions")
+  correctAnswers Int      @map("correct_answers")
+  scorePercent   Decimal  @map("score_percent") @db.Decimal(5, 2)
+  passed         Boolean
+  answers        Json
+  submittedAt    DateTime @default(now()) @map("submitted_at")
+
+  learner Learner @relation(fields: [learnerId], references: [id], onDelete: Cascade)
+
+  @@index([learnerId, submittedAt])
+  @@map("theory_test_attempts")
+}
+
+// ============================================================================
+// Learner's Licence & RTO Driving Test Management (Phase 6)
+// ============================================================================
+
+model LearnerLicence {
+  id                 String                    @id @default(uuid())
+  learnerId          String                    @map("learner_id")
+  licenceNumber      String                    @unique @map("licence_number")
+  vehicleCategory    VehicleCategory           @map("vehicle_category")
+  rtoOffice          String                    @map("rto_office")
+  issueDate          DateTime                  @map("issue_date") @db.Date
+  expiryDate         DateTime                  @map("expiry_date") @db.Date
+  verificationStatus LicenceVerificationStatus @default(PENDING) @map("verification_status")
+  verifiedById       String?                   @map("verified_by_id")
+  verifiedAt         DateTime?                 @map("verified_at")
+  notes              String?
+  createdAt          DateTime                  @default(now()) @map("created_at")
+  updatedAt          DateTime                  @updatedAt @map("updated_at")
+
+  learner    Learner   @relation(fields: [learnerId], references: [id], onDelete: Cascade)
+  verifiedBy User?     @relation("LicenceVerifier", fields: [verifiedById], references: [id], onDelete: SetNull)
+  rtoTests   RtoTest[]
+
+  @@unique([learnerId, vehicleCategory])
+  @@index([expiryDate])
+  @@index([verificationStatus])
+  @@map("learner_licences")
+}
+
+model RtoTest {
+  id                 String        @id @default(uuid())
+  testCode           String        @unique @map("test_code")
+  learnerId          String        @map("learner_id")
+  enrollmentId       String        @map("enrollment_id")
+  learnerLicenceId   String        @map("learner_licence_id")
+  attemptNumber      Int           @default(1) @map("attempt_number")
+  testDate           DateTime      @map("test_date") @db.Timestamptz(3)
+  rtoOffice          String        @map("rto_office")
+  allocatedVehicleId String?       @map("allocated_vehicle_id")
+  result             RtoTestResult @default(SCHEDULED)
+  examinerNotes      String?       @map("examiner_notes")
+  previousTestId     String?       @map("previous_test_id")
+  createdAt          DateTime      @default(now()) @map("created_at")
+  updatedAt          DateTime      @updatedAt @map("updated_at")
+
+  learner          Learner        @relation(fields: [learnerId], references: [id], onDelete: Restrict)
+  enrollment       Enrollment     @relation(fields: [enrollmentId], references: [id], onDelete: Restrict)
+  learnerLicence   LearnerLicence @relation(fields: [learnerLicenceId], references: [id], onDelete: Restrict)
+  allocatedVehicle Vehicle?       @relation(fields: [allocatedVehicleId], references: [id], onDelete: SetNull)
+
+  @@index([learnerId])
+  @@index([testDate])
+  @@index([result])
+  @@map("rto_tests")
+}
+
+// ============================================================================
+// Finance: Payments, GST Invoices, Payroll & Expenses (Phase 7)
+// ============================================================================
+
+model Payment {
+  id              String          @id @default(uuid())
+  receiptNumber   String          @unique @map("receipt_number")
+  learnerId       String          @map("learner_id")
+  enrollmentId    String?         @map("enrollment_id")
+  category        PaymentCategory @default(COURSE_FEE)
+  method          PaymentMethod
+  amountInr       Decimal         @map("amount_inr") @db.Decimal(10, 2)
+  referenceNumber String?         @map("reference_number")
+  status          PaymentStatus   @default(COMPLETED)
+  paidAt          DateTime        @default(now()) @map("paid_at")
+  notes           String?
+  recordedById    String?         @map("recorded_by_id")
+  invoiceId       String?         @map("invoice_id")
+  createdAt       DateTime        @default(now()) @map("created_at")
+  updatedAt       DateTime        @updatedAt @map("updated_at")
+
+  learner    Learner     @relation(fields: [learnerId], references: [id], onDelete: Restrict)
+  enrollment Enrollment? @relation(fields: [enrollmentId], references: [id], onDelete: SetNull)
+  recordedBy User?       @relation("PaymentRecorder", fields: [recordedById], references: [id], onDelete: SetNull)
+  invoice    Invoice?    @relation(fields: [invoiceId], references: [id], onDelete: SetNull)
+
+  @@index([learnerId])
+  @@index([enrollmentId])
+  @@index([category])
+  @@index([paidAt])
+  @@map("payments")
+}
+
+model Invoice {
+  id               String   @id @default(uuid())
+  invoiceNumber    String   @unique @map("invoice_number")
+  learnerId        String   @map("learner_id")
+  enrollmentId     String?  @map("enrollment_id")
+  subtotalInr      Decimal  @map("subtotal_inr") @db.Decimal(10, 2)
+  gstRatePercent   Decimal  @default(18.0) @map("gst_rate_percent") @db.Decimal(5, 2)
+  cgstInr          Decimal  @map("cgst_inr") @db.Decimal(10, 2)
+  sgstInr          Decimal  @map("sgst_inr") @db.Decimal(10, 2)
+  govtFeeInr       Decimal  @default(0.0) @map("govt_fee_inr") @db.Decimal(10, 2)
+  totalAmountInr   Decimal  @map("total_amount_inr") @db.Decimal(10, 2)
+  issuedAt         DateTime @default(now()) @map("issued_at")
+  notes            String?
+  createdAt        DateTime @default(now()) @map("created_at")
+  updatedAt        DateTime @updatedAt @map("updated_at")
+
+  learner    Learner     @relation(fields: [learnerId], references: [id], onDelete: Restrict)
+  enrollment Enrollment? @relation(fields: [enrollmentId], references: [id], onDelete: SetNull)
+  payments   Payment[]
+
+  @@index([learnerId])
+  @@index([issuedAt])
+  @@map("invoices")
+}
+
+model PayrollRecord {
+  id           String        @id @default(uuid())
+  instructorId String        @map("instructor_id")
+  periodYear   Int           @map("period_year")
+  periodMonth  Int           @map("period_month")
+  baseSalary   Decimal       @map("base_salary") @db.Decimal(10, 2)
+  bonus        Decimal       @default(0.0) @db.Decimal(10, 2)
+  deductions   Decimal       @default(0.0) @db.Decimal(10, 2)
+  netPay       Decimal       @map("net_pay") @db.Decimal(10, 2)
+  status       PayrollStatus @default(PENDING)
+  paidAt       DateTime?     @map("paid_at")
+  notes        String?
+  createdAt    DateTime      @default(now()) @map("created_at")
+  updatedAt    DateTime      @updatedAt @map("updated_at")
+
+  instructor Instructor @relation(fields: [instructorId], references: [id], onDelete: Restrict)
+
+  @@unique([instructorId, periodYear, periodMonth])
+  @@index([periodYear, periodMonth])
+  @@map("payroll_records")
+}
+
+model Expense {
+  id           String          @id @default(uuid())
+  category     ExpenseCategory
+  description  String
+  amountInr    Decimal         @map("amount_inr") @db.Decimal(10, 2)
+  expenseDate  DateTime        @map("expense_date") @db.Date
+  vehicleId    String?         @map("vehicle_id")
+  recordedById String?         @map("recorded_by_id")
+  notes        String?
+  createdAt    DateTime        @default(now()) @map("created_at")
+  updatedAt    DateTime        @updatedAt @map("updated_at")
+
+  vehicle    Vehicle? @relation(fields: [vehicleId], references: [id], onDelete: SetNull)
+  recordedBy User?    @relation("ExpenseRecorder", fields: [recordedById], references: [id], onDelete: SetNull)
+
+  @@index([category])
+  @@index([expenseDate])
+  @@index([vehicleId])
+  @@map("expenses")
+}
+
+// ============================================================================
+// Fleet Maintenance, Fuel, Fines, Driving Logs & Breakdowns (Phase 7)
+// ============================================================================
+
+model VehicleServiceLog {
+  id             String    @id @default(uuid())
+  vehicleId      String    @map("vehicle_id")
+  serviceDate    DateTime  @map("service_date") @db.Date
+  serviceType    String    @map("service_type")
+  workshop       String?
+  odometerKm     Int       @map("odometer_km")
+  costInr        Decimal   @map("cost_inr") @db.Decimal(10, 2)
+  nextServiceDue DateTime? @map("next_service_due") @db.Date
+  notes          String?
+  createdAt      DateTime  @default(now()) @map("created_at")
+
+  vehicle Vehicle @relation(fields: [vehicleId], references: [id], onDelete: Cascade)
+
+  @@index([vehicleId, serviceDate])
+  @@map("vehicle_service_logs")
+}
+
+model FuelLog {
+  id         String   @id @default(uuid())
+  vehicleId  String   @map("vehicle_id")
+  fillDate   DateTime @map("fill_date") @db.Date
+  litres     Decimal  @db.Decimal(7, 2)
+  costInr    Decimal  @map("cost_inr") @db.Decimal(10, 2)
+  odometerKm Int      @map("odometer_km")
+  station    String?
+  createdAt  DateTime @default(now()) @map("created_at")
+
+  vehicle Vehicle @relation(fields: [vehicleId], references: [id], onDelete: Cascade)
+
+  @@index([vehicleId, fillDate])
+  @@map("fuel_logs")
+}
+
+model TrafficFine {
+  id            String     @id @default(uuid())
+  vehicleId     String     @map("vehicle_id")
+  instructorId  String?    @map("instructor_id")
+  challanNumber String?    @unique @map("challan_number")
+  fineDate      DateTime   @map("fine_date") @db.Date
+  violation     String
+  amountInr     Decimal    @map("amount_inr") @db.Decimal(10, 2)
+  status        FineStatus @default(UNPAID)
+  paidAt        DateTime?  @map("paid_at")
+  notes         String?
+  createdAt     DateTime   @default(now()) @map("created_at")
+
+  vehicle    Vehicle     @relation(fields: [vehicleId], references: [id], onDelete: Cascade)
+  instructor Instructor? @relation(fields: [instructorId], references: [id], onDelete: SetNull)
+
+  @@index([vehicleId])
+  @@index([status])
+  @@map("traffic_fines")
+}
+
+model VehicleDrivingLog {
+  id            String    @id @default(uuid())
+  vehicleId     String    @map("vehicle_id")
+  instructorId  String    @map("instructor_id")
+  startedAt     DateTime  @map("started_at") @db.Timestamptz(3)
+  endedAt       DateTime? @map("ended_at") @db.Timestamptz(3)
+  startOdometer Int       @map("start_odometer")
+  endOdometer   Int?      @map("end_odometer")
+  purpose       String?
+  createdAt     DateTime  @default(now()) @map("created_at")
+
+  vehicle    Vehicle    @relation(fields: [vehicleId], references: [id], onDelete: Cascade)
+  instructor Instructor @relation(fields: [instructorId], references: [id], onDelete: Cascade)
+
+  @@index([vehicleId, startedAt])
+  @@index([instructorId])
+  @@map("vehicle_driving_logs")
+}
+
+model BreakdownReport {
+  id               String            @id @default(uuid())
+  vehicleId        String            @map("vehicle_id")
+  reportedById     String?           @map("reported_by_id")
+  reportedAt       DateTime          @default(now()) @map("reported_at")
+  location         String?
+  description      String
+  severity         BreakdownSeverity @default(MEDIUM)
+  status           BreakdownStatus   @default(OPEN)
+  reassignedCount  Int               @default(0) @map("reassigned_count")
+  resolvedAt       DateTime?         @map("resolved_at")
+  resolutionNotes  String?           @map("resolution_notes")
+  createdAt        DateTime          @default(now()) @map("created_at")
+  updatedAt        DateTime          @updatedAt @map("updated_at")
+
+  vehicle    Vehicle @relation(fields: [vehicleId], references: [id], onDelete: Cascade)
+  reportedBy User?   @relation("BreakdownReporter", fields: [reportedById], references: [id], onDelete: SetNull)
+
+  @@index([vehicleId, status])
+  @@index([status])
+  @@map("breakdown_reports")
 }

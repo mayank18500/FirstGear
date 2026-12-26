@@ -1,9 +1,40 @@
 import { useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
-import { AlertCircle, Eye, EyeOff, Loader2 } from 'lucide-react';
+import { AlertCircle, Eye, EyeOff, KeyRound, Loader2 } from 'lucide-react';
 import AuthLayout from '../layouts/AuthLayout';
 import { useAuth } from '../context/AuthContext';
 import { extractApiError } from '../services/api';
+
+const DEMO_ACCOUNTS = [
+  {
+    role: 'ADMIN',
+    email: 'admin@firstgear.demo',
+    password: 'Admin@1234',
+    badgeClass: 'bg-navy-900 text-white',
+    hint: 'Full access, users, fleet, courses',
+  },
+  {
+    role: 'STAFF',
+    email: 'staff@firstgear.demo',
+    password: 'Staff@1234',
+    badgeClass: 'bg-sky-50 text-sky-700 border border-sky-200',
+    hint: 'Enquiries, learners, schedule',
+  },
+  {
+    role: 'INSTRUCTOR',
+    email: 'instructor@firstgear.demo',
+    password: 'Instructor@1234',
+    badgeClass: 'bg-amber-50 text-amber-700 border border-amber-200',
+    hint: 'Lessons, skill assessments',
+  },
+  {
+    role: 'LEARNER',
+    email: 'learner@firstgear.demo',
+    password: 'Learner@1234',
+    badgeClass: 'bg-brand-50 text-brand-700 border border-brand-200',
+    hint: 'Bookings, progress, theory tests',
+  },
+];
 
 export default function LoginPage() {
   const { login } = useAuth();
@@ -19,6 +50,11 @@ export default function LoginPage() {
   const handleChange = (e) => {
     const { name, value } = e.target;
     setForm((prev) => ({ ...prev, [name]: value }));
+  };
+
+  const fillDemo = (account) => {
+    setError(null);
+    setForm({ email: account.email, password: account.password });
   };
 
   const handleSubmit = async (e) => {
@@ -108,7 +144,40 @@ export default function LoginPage() {
         </button>
       </form>
 
-      <div className="mt-6 flex flex-col gap-2 border-t border-slate-100 pt-5 text-center text-sm text-slate-600 sm:flex-row sm:items-center sm:justify-between sm:text-left">
+      {/* Demo Credentials Showcase Panel */}
+      <div className="mt-6 rounded-xl border border-slate-200 bg-slate-50 p-3.5">
+        <div className="flex items-center gap-1.5 text-xs font-semibold text-navy-900">
+          <KeyRound className="h-3.5 w-3.5 text-brand-600" />
+          <span>Demo Accounts (click to autofill)</span>
+        </div>
+        <div className="mt-2.5 space-y-2">
+          {DEMO_ACCOUNTS.map((acc) => (
+            <button
+              key={acc.role}
+              type="button"
+              onClick={() => fillDemo(acc)}
+              className="flex w-full items-center justify-between gap-2 rounded-lg border border-slate-200 bg-white px-3 py-2 text-left transition-colors hover:border-brand-400 hover:bg-brand-50/40"
+            >
+              <div className="min-w-0">
+                <div className="flex items-center gap-2">
+                  <span
+                    className={`inline-flex rounded-full px-2 py-0.5 text-[10px] font-semibold ${acc.badgeClass}`}
+                  >
+                    {acc.role}
+                  </span>
+                  <span className="truncate text-[11px] text-slate-500">{acc.hint}</span>
+                </div>
+                <p className="mt-1 truncate font-mono text-[11px] text-navy-900">
+                  {acc.email} · <span className="text-slate-500">{acc.password}</span>
+                </p>
+              </div>
+              <span className="shrink-0 text-[11px] font-medium text-brand-700">Use</span>
+            </button>
+          ))}
+        </div>
+      </div>
+
+      <div className="mt-5 flex flex-col gap-2 border-t border-slate-100 pt-4 text-center text-sm text-slate-600 sm:flex-row sm:items-center sm:justify-between sm:text-left">
         <span>
           New learner?{' '}
           <Link to="/register" className="font-medium text-brand-700 hover:text-brand-800">

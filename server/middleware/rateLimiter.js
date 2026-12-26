@@ -22,14 +22,22 @@ const apiLimiter = createLimiter({
   message: 'Too many requests from this IP. Please try again later.',
 });
 
-// Stricter limiter ready to attach to /api/auth routes in Phase 2
+// Stricter limiter for login & registration brute-force protection
 const authLimiter = createLimiter({
   windowMs: 15 * 60 * 1000,
-  max: 20,
+  max: 30,
   message: 'Too many authentication attempts. Please try again in 15 minutes.',
+});
+
+// Higher allowance for silent refresh calls across reloads/tabs
+const refreshLimiter = createLimiter({
+  windowMs: 15 * 60 * 1000,
+  max: 120,
+  message: 'Too many session refresh requests. Please sign in again.',
 });
 
 module.exports = {
   apiLimiter,
   authLimiter,
+  refreshLimiter,
 };

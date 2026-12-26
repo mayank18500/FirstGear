@@ -1,18 +1,24 @@
 import { NavLink, useNavigate } from 'react-router-dom';
 import {
   Activity,
+  BarChart3,
   BookOpen,
   CalendarClock,
   Car,
   ClipboardList,
+  IndianRupee,
   LayoutDashboard,
   LogOut,
   Menu,
   ShieldCheck,
+  TrendingUp,
   User,
   UserCog,
   Users,
+  Wrench,
   X,
+  FileQuestion,
+  IdCard,
 } from 'lucide-react';
 import { useAppContext } from '../context/AppContext';
 import { useAuth } from '../context/AuthContext';
@@ -35,6 +41,7 @@ export default function MainLayout({ children }) {
     ...(isAuthenticated
       ? [
           { name: 'Dashboard', to: '/dashboard', icon: LayoutDashboard },
+          ...(role === 'ADMIN' ? [{ name: 'Analytics', to: '/analytics', icon: BarChart3 }] : []),
           { name: 'Schedule', to: '/schedule', icon: CalendarClock },
         ]
       : []),
@@ -44,10 +51,25 @@ export default function MainLayout({ children }) {
           { name: 'Learners', to: '/learners', icon: Users },
           { name: 'Instructors', to: '/instructors', icon: UserCog },
           { name: 'Vehicles', to: '/vehicles', icon: Car },
+          { name: 'Fleet Ops', to: '/fleet', icon: Wrench },
+        ]
+      : role === 'INSTRUCTOR'
+        ? [{ name: 'Fleet Ops', to: '/fleet', icon: Wrench }]
+        : []),
+    ...(isAuthenticated
+      ? [
+          { name: 'Finance', to: '/finance', icon: IndianRupee },
+          { name: 'Courses', to: '/courses', icon: BookOpen },
+          { name: 'Licences & RTO', to: '/licences', icon: IdCard },
         ]
       : []),
-    ...(isAuthenticated ? [{ name: 'Courses', to: '/courses', icon: BookOpen }] : []),
-    ...(role === 'LEARNER' ? [{ name: 'My Profile', to: '/profile', icon: User }] : []),
+    ...(role === 'LEARNER'
+      ? [
+          { name: 'My Progress', to: '/progress', icon: TrendingUp },
+          { name: 'Theory Tests', to: '/theory', icon: FileQuestion },
+          { name: 'My Profile', to: '/profile', icon: User },
+        ]
+      : []),
     { name: 'System Status', to: '/status', icon: Activity },
   ];
 
@@ -125,7 +147,7 @@ export default function MainLayout({ children }) {
               <span>{currentPhase} Active</span>
             </div>
             <p className="mt-1 text-xs leading-relaxed text-slate-500">
-              Conflict-free scheduling, shifts, fleet &amp; reminders live.
+              Complete platform: finance, GST invoices, fleet &amp; analytics.
             </p>
           </div>
 

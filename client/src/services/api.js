@@ -17,7 +17,7 @@ export const setOnUnauthorized = (callback) => {
 const api = axios.create({
   baseURL: import.meta.env.VITE_API_BASE_URL || '/api',
   withCredentials: true,
-  timeout: 45000,
+  timeout: 60000,
   headers: {
     'Content-Type': 'application/json',
   },
@@ -198,6 +198,82 @@ export const lessonApi = {
     api.patch(`/lessons/${id}/cancel`, { reason }).then((res) => res.data),
   complete: (id) => api.patch(`/lessons/${id}/complete`).then((res) => res.data.data.lesson),
   reminders: () => api.get('/lessons/reminders/upcoming').then((res) => res.data.data.reminders),
+};
+
+export const progressApi = {
+  getMe: () => api.get('/progress/me').then((res) => res.data.data),
+  getLearner: (learnerId) => api.get(`/progress/learners/${learnerId}`).then((res) => res.data.data),
+  saveAssessment: (lessonId, payload) =>
+    api.put(`/progress/lessons/${lessonId}/assessment`, payload).then((res) => res.data.data.assessment),
+  updateParentAccess: (learnerId, payload) =>
+    api.patch(`/progress/learners/${learnerId}/parent-access`, payload).then((res) => res.data.data),
+  getParentView: (shareToken) =>
+    api.get(`/progress/parent/${shareToken}`).then((res) => res.data.data),
+};
+
+export const theoryApi = {
+  getQuestions: (params) => api.get('/theory/questions', { params }).then((res) => res.data.data),
+  submit: (answers) => api.post('/theory/submit', { answers }).then((res) => res.data.data.attempt),
+  myAttempts: () => api.get('/theory/attempts/me').then((res) => res.data.data.attempts),
+};
+
+export const licenceApi = {
+  list: (params) => api.get('/licences', { params }).then((res) => res.data.data),
+  save: (payload) => api.post('/licences', payload).then((res) => res.data.data.licence),
+  verify: (id, payload) =>
+    api.patch(`/licences/${id}/verify`, payload).then((res) => res.data.data.licence),
+  listTests: (params) => api.get('/licences/tests', { params }).then((res) => res.data.data.tests),
+  scheduleTest: (payload) =>
+    api.post('/licences/tests', payload).then((res) => res.data.data.test),
+  recordResult: (id, payload) =>
+    api.patch(`/licences/tests/${id}/result`, payload).then((res) => res.data.data.test),
+  addExtraLessons: (enrollmentId, payload) =>
+    api
+      .post(`/licences/enrollments/${enrollmentId}/extra-lessons`, payload)
+      .then((res) => res.data.data.enrollment),
+};
+
+export const financeApi = {
+  payments: (params) => api.get('/finance/payments', { params }).then((res) => res.data.data),
+  recordPayment: (payload) => api.post('/finance/payments', payload).then((res) => res.data.data.payment),
+  balances: () => api.get('/finance/balances').then((res) => res.data.data),
+  invoices: () => api.get('/finance/invoices').then((res) => res.data.data.invoices),
+  createInvoice: (payload) => api.post('/finance/invoices', payload).then((res) => res.data.data.invoice),
+  payroll: () => api.get('/finance/payroll').then((res) => res.data.data.records),
+  savePayroll: (payload) => api.post('/finance/payroll', payload).then((res) => res.data.data.record),
+  expenses: () => api.get('/finance/expenses').then((res) => res.data.data.expenses),
+  recordExpense: (payload) => api.post('/finance/expenses', payload).then((res) => res.data.data.expense),
+};
+
+export const fleetApi = {
+  overview: () => api.get('/fleet/overview').then((res) => res.data.data),
+  addService: (payload) => api.post('/fleet/services', payload).then((res) => res.data.data.log),
+  addFuel: (payload) => api.post('/fleet/fuel', payload).then((res) => res.data.data.log),
+  addFine: (payload) => api.post('/fleet/fines', payload).then((res) => res.data.data.fine),
+  updateFineStatus: (id, status) =>
+    api.patch(`/fleet/fines/${id}`, { status }).then((res) => res.data.data.fine),
+  addDrivingLog: (payload) => api.post('/fleet/driving-logs', payload).then((res) => res.data.data.log),
+  reportBreakdown: (payload) =>
+    api.post('/fleet/breakdowns', payload).then((res) => res.data.data.report),
+  reassignBreakdown: (id) =>
+    api.post(`/fleet/breakdowns/${id}/reassign`).then((res) => res.data),
+  resolveBreakdown: (id, payload) =>
+    api.patch(`/fleet/breakdowns/${id}`, payload).then((res) => res.data.data.report),
+};
+
+export const analyticsApi = {
+  dashboard: () => api.get('/analytics/dashboard').then((res) => res.data.data),
+  downloadCsv: async (type) => {
+    const response = await api.get(`/analytics/export?type=${type}`, { responseType: 'blob' });
+    const url = window.URL.createObjectURL(response.data);
+    const link = document.createElement('a');
+    link.href = url;
+    link.setAttribute('download', `firstgear-${type}-report.csv`);
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    window.URL.revokeObjectURL(url);
+  },
 };
 
 export const adminApi = {

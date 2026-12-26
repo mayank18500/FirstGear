@@ -52,14 +52,39 @@
 - [x] Update [API_DOCS.md](./API_DOCS.md) and [README.md](./README.md)
 - [x] Confirm live Phase 4 Neon E2E suite passes (all business rules + direct PostgreSQL `23P01` `btree_gist` exclusion constraint verified; test records cleaned up)
 
-## Phase 5: Learning and Progress Management (Not Started)
-- [ ] Instructor dashboard, lesson completion, skill assessments, feedback, theory practice tests
+## Phase 5: Learning and Progress Management
+- [x] Add `LessonAssessment`, `TheoryQuestion`, `TheoryTestAttempt`, and `Learner.parentShareToken` to `schema.prisma`
+- [x] Generate & deploy additive migration `20261226062630_phase5_progress_theory` to Neon (preserving Phase 4 `btree_gist` constraints)
+- [x] Seed **15 Indian traffic-rule & road-sign MCQs** in `server/prisma/seed.js`
+- [x] Implement `/api/progress` (skill assessments, computed averages, learner progress, read-only parent share link)
+- [x] Implement `/api/theory` (hides answers before submit, server-side auto-grading ≥70% pass mark, attempt history)
+- [x] Build frontend pages: `ProgressPage` (also `/parent/:shareToken`), `TheoryTestPage`, and inline **Assess** modal on `SchedulePage`
+- [x] Verify frontend build (`vite build`)
+- [x] Update [API_DOCS.md](./API_DOCS.md) and [README.md](./README.md)
+- [x] Confirm live Phase 5 Neon E2E suite passes (all checks passed; test records cleaned up)
 
-## Phase 6: Licence and RTO Management (Not Started)
-- [ ] Learner's licence tracking, 30-day rule, 6-month expiry alerts, RTO test scheduling & retests
+## Phase 6: Licence and RTO Management
+- [x] Add `LearnerLicence`, `RtoTest`, and enums (`LicenceVerificationStatus`, `RtoTestResult`) to `schema.prisma`
+- [x] Generate & deploy additive migration `20261226102500_phase6_licences_rto` to Neon
+- [x] Enforce 6-month auto-expiry, expiry alerts (`EXPIRING_SOON` / `EXPIRED`), 30-day minimum wait rule, verified-LL requirement, and practice vehicle auto-allocation
+- [x] Implement `/api/licences` (CRUD, verify, RTO tests, pass/fail, retests, extra lessons)
+- [x] Build frontend `LicencesPage` with expiry alert banner, add/verify LL modals, schedule/retest RTO modals, pass/fail actions
+- [x] Verify frontend build (`vite build`)
+- [x] Update [API_DOCS.md](./API_DOCS.md) and [README.md](./README.md)
+- [x] Confirm live Phase 6 Neon E2E suite passes (all RTO rules verified; test records cleaned up)
 
-## Phase 7: Finance and Fleet Management (Not Started)
-- [ ] Payments, partial balances, GST invoices, govt licence fees, payroll, fleet maintenance, fuel, fines, breakdowns
+## Phase 7: Finance and Fleet Management
+- [x] Add `Payment`, `Invoice`, `PayrollRecord`, `Expense`, `VehicleServiceLog`, `FuelLog`, `TrafficFine`, `VehicleDrivingLog`, and `BreakdownReport` models + enums to `schema.prisma`
+- [x] Deploy additive migration `20261226123500_phase7_finance_fleet` to Neon
+- [x] Implement `/api/finance` (partial payments, Cash/Card/UPI, dynamic balances, GST invoices separating 0% GST govt licence fees, instructor payroll, expenses)
+- [x] Implement `/api/fleet` (service/fuel/fines/driving logs, insurance/service alerts, breakdowns, automatic conflict-free lesson reassignment)
+- [x] Build frontend `FinancePage` & `FleetPage`
+- [x] Seed demo finance & fleet records
 
-## Phase 8: Admin Dashboard and Analytics (Not Started)
-- [ ] KPI dashboard, charts, conversion rate, pass percentage, instructor performance, exportable reports
+## Phase 8: Admin Dashboard and Analytics
+- [x] Implement `/api/analytics/dashboard` (all KPIs, daily/weekly/monthly & course-wise revenue, running costs, 1st-attempt pass %, enquiry conversion rate, instructor performance)
+- [x] Implement `/api/analytics/export` (RFC-4180 CSV download for `revenue`, `learners`, `fleet`, `enquiries`)
+- [x] Build frontend `AnalyticsPage` with responsive bar charts and CSV export buttons
+- [x] Verify frontend build (`vite build`)
+- [x] Update [API_DOCS.md](./API_DOCS.md) and [README.md](./README.md)
+- [x] Confirm live Phases 7 & 8 Neon E2E suite passes (all finance, GST, breakdown reassignment, analytics KPIs & CSV export checks passed; test records cleaned up)

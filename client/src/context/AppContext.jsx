@@ -8,7 +8,7 @@ export function AppProvider({ children }) {
   const value = useMemo(
     () => ({
       appName: 'FirstGear',
-      currentPhase: 'Phase 4',
+      currentPhase: 'All 8 Phases Live',
       sidebarOpen,
       setSidebarOpen,
       toggleSidebar: () => setSidebarOpen((prev) => !prev),

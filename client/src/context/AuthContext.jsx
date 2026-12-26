@@ -2,13 +2,39 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useState } 
 import { authApi, setAccessToken, setOnUnauthorized } from '../services/api';
 
 const AuthContext = createContext(null);
+const SESSION_HINT_KEY = 'fg_has_session';
+
+// Shared in-flight promise prevents React 18 StrictMode double-mount from firing
+// two competing /auth/refresh calls with the same rotating refresh cookie.
+let initialRefreshPromise = null;
+
+const setSessionHint = (active) => {
+  try {
+    if (active) {
+      localStorage.setItem(SESSION_HINT_KEY, '1');
+    } else {
+      localStorage.removeItem(SESSION_HINT_KEY);
+    }
+  } catch {
+    // Ignore storage quota/privacy mode errors
+  }
+};
+
+const hasSessionHint = () => {
+  try {
+    return localStorage.getItem(SESSION_HINT_KEY) === '1';
+  } catch {
+    return false;
+  }
+};
 
 export function AuthProvider({ children }) {
   const [user, setUser] = useState(null);
-  const [authLoading, setAuthLoading] = useState(true);
+  const [authLoading, setAuthLoading] = useState(() => hasSessionHint());
 
   const clearAuth = useCallback(() => {
     setAccessToken(null);
+    setSessionHint(false);
     setUser(null);
   }, []);
 
@@ -17,19 +43,34 @@ export function AuthProvider({ children }) {
     return () => setOnUnauthorized(null);
   }, [clearAuth]);
 
-  // Attempt silent session restore using the HTTP-only refresh cookie on initial load
+  // Only attempt silent refresh when a prior session hint exists (eliminates noisy 401s on cold visits)
   useEffect(() => {
+    if (!hasSessionHint()) {
+      setAuthLoading(false);
+      return undefined;
+    }
+
     let active = true;
 
     const restoreSession = async () => {
       try {
-        const data = await authApi.refresh();
+        if (!initialRefreshPromise) {
+          initialRefreshPromise = authApi.refresh().finally(() => {
+            initialRefreshPromise = null;
+          });
+        }
+        const data = await initialRefreshPromise;
         if (!active) return;
         setAccessToken(data.accessToken);
+        setSessionHint(true);
         setUser(data.user);
-      } catch {
+      } catch (err) {
         if (!active) return;
-        clearAuth();
+        // Only clear session hint on explicit auth failure, not transient network/503 errors
+        const status = err?.response?.status;
+        if (status === 401 || status === 403) {
+          clearAuth();
+        }
       } finally {
         if (active) setAuthLoading(false);
       }
@@ -44,6 +85,7 @@ export function AuthProvider({ children }) {
   const login = useCallback(async (credentials) => {
     const data = await authApi.login(credentials);
     setAccessToken(data.accessToken);
+    setSessionHint(true);
     setUser(data.user);
     return data.user;
   }, []);
@@ -51,6 +93,7 @@ export function AuthProvider({ children }) {
   const register = useCallback(async (payload) => {
     const data = await authApi.register(payload);
     setAccessToken(data.accessToken);
+    setSessionHint(true);
     setUser(data.user);
     return data.user;
   }, []);

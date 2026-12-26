@@ -75,7 +75,7 @@ const getHealthStatus = async () => {
   return {
     service: 'firstgear-api',
     version: '1.0.0',
-    phase: 'Phase 4 - Instructor, Vehicle & Scheduling Management',
+    phase: 'Phase 8 - Complete Driving School Management System',
     environment: env.nodeEnv,
     status: database.status === 'connected' ? 'healthy' : 'degraded',
     uptimeSeconds: Math.floor(process.uptime()),

@@ -13,6 +13,12 @@ import CoursesPage from './pages/CoursesPage';
 import InstructorsPage from './pages/InstructorsPage';
 import VehiclesPage from './pages/VehiclesPage';
 import SchedulePage from './pages/SchedulePage';
+import ProgressPage from './pages/ProgressPage';
+import TheoryTestPage from './pages/TheoryTestPage';
+import LicencesPage from './pages/LicencesPage';
+import FinancePage from './pages/FinancePage';
+import FleetPage from './pages/FleetPage';
+import AnalyticsPage from './pages/AnalyticsPage';
 import SystemStatusPage from './pages/SystemStatusPage';
 import UnauthorizedPage from './pages/UnauthorizedPage';
 import NotFoundPage from './pages/NotFoundPage';
@@ -33,6 +39,14 @@ export default function App() {
             <Route path="/login" element={<LoginPage />} />
             <Route path="/register" element={<RegisterPage />} />
             <Route path="/unauthorized" element={<UnauthorizedPage />} />
+            <Route
+              path="/parent/:shareToken"
+              element={
+                <MainLayout>
+                  <ProgressPage parentMode />
+                </MainLayout>
+              }
+            />
 
             {/* Protected routes */}
             <Route path="/dashboard" element={withLayout(<DashboardPage />)} />
@@ -49,6 +63,28 @@ export default function App() {
               path="/learners/:id"
               element={withLayout(<LearnerDetailPage />, ['ADMIN', 'STAFF', 'LEARNER'])}
             />
+            <Route
+              path="/progress"
+              element={withLayout(<ProgressPage selfMode />, ['LEARNER'])}
+            />
+            <Route
+              path="/progress/:learnerId"
+              element={withLayout(<ProgressPage />, ['ADMIN', 'STAFF', 'INSTRUCTOR', 'LEARNER'])}
+            />
+            <Route path="/theory" element={withLayout(<TheoryTestPage />, ['LEARNER'])} />
+            <Route
+              path="/licences"
+              element={withLayout(<LicencesPage />, ['ADMIN', 'STAFF', 'LEARNER'])}
+            />
+            <Route
+              path="/finance"
+              element={withLayout(<FinancePage />, ['ADMIN', 'STAFF', 'LEARNER'])}
+            />
+            <Route
+              path="/fleet"
+              element={withLayout(<FleetPage />, ['ADMIN', 'STAFF', 'INSTRUCTOR'])}
+            />
+            <Route path="/analytics" element={withLayout(<AnalyticsPage />, ['ADMIN'])} />
             <Route
               path="/profile"
               element={withLayout(<LearnerDetailPage selfMode />, ['LEARNER'])}

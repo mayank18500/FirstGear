@@ -10,6 +10,7 @@ const {
   getRefreshTokenExpiryDate,
 } = require('../utils/token');
 const { recordAuditLog } = require('./audit.service');
+const { withDbRetry } = require('../utils/dbRetry');
 
 const SAFE_USER_SELECT = {
   id: true,
@@ -150,15 +151,17 @@ const registerLearner = async ({ payload, userAgent, ipAddress }) => {
 };
 
 const loginUser = async ({ email, password, userAgent, ipAddress }) => {
-  const userRecord = await prisma.user.findUnique({
-    where: { email },
-    include: {
-      role: true,
-      learner: true,
-      instructor: true,
-      staff: true,
-    },
-  });
+  const userRecord = await withDbRetry(() =>
+    prisma.user.findUnique({
+      where: { email },
+      include: {
+        role: true,
+        learner: true,
+        instructor: true,
+        staff: true,
+      },
+    })
+  );
 
   if (!userRecord) {
     throw new AppError('Invalid email or password.', 401, 'INVALID_CREDENTIALS');
@@ -181,21 +184,23 @@ const loginUser = async ({ email, password, userAgent, ipAddress }) => {
   const tokenHash = hashToken(rawRefreshToken);
 
   // Atomic nested write: updates lastLoginAt and creates RefreshToken in one round-trip
-  const user = await prisma.user.update({
-    where: { id: userRecord.id },
-    data: {
-      lastLoginAt: new Date(),
-      refreshTokens: {
-        create: {
-          tokenHash,
-          userAgent: userAgent ? String(userAgent).slice(0, 255) : null,
-          ipAddress: ipAddress || null,
-          expiresAt: getRefreshTokenExpiryDate(),
+  const user = await withDbRetry(() =>
+    prisma.user.update({
+      where: { id: userRecord.id },
+      data: {
+        lastLoginAt: new Date(),
+        refreshTokens: {
+          create: {
+            tokenHash,
+            userAgent: userAgent ? String(userAgent).slice(0, 255) : null,
+            ipAddress: ipAddress || null,
+            expiresAt: getRefreshTokenExpiryDate(),
+          },
         },
       },
-    },
-    select: SAFE_USER_SELECT,
-  });
+      select: SAFE_USER_SELECT,
+    })
+  );
 
   const accessToken = signAccessToken(user);
 
@@ -220,14 +225,16 @@ const refreshUserSession = async ({ rawRefreshToken, userAgent, ipAddress }) => 
   }
 
   const incomingHash = hashToken(rawRefreshToken);
-  const stored = await prisma.refreshToken.findUnique({
-    where: { tokenHash: incomingHash },
-    include: {
-      user: {
-        select: SAFE_USER_SELECT,
+  const stored = await withDbRetry(() =>
+    prisma.refreshToken.findUnique({
+      where: { tokenHash: incomingHash },
+      include: {
+        user: {
+          select: SAFE_USER_SELECT,
+        },
       },
-    },
-  });
+    })
+  );
 
   if (!stored) {
     throw new AppError('Invalid refresh token.', 401, 'REFRESH_INVALID');

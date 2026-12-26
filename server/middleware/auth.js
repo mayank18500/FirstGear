@@ -1,6 +1,7 @@
 const prisma = require('../config/prisma');
 const { verifyAccessToken } = require('../utils/token');
 const { sendError } = require('../utils/apiResponse');
+const { withDbRetry } = require('../utils/dbRetry');
 
 const authenticate = async (req, res, next) => {
   try {
@@ -34,26 +35,28 @@ const authenticate = async (req, res, next) => {
       });
     }
 
-    const user = await prisma.user.findUnique({
-      where: { id: decoded.sub },
-      select: {
-        id: true,
-        email: true,
-        firstName: true,
-        lastName: true,
-        phone: true,
-        isActive: true,
-        role: {
-          select: {
-            id: true,
-            name: true,
+    const user = await withDbRetry(() =>
+      prisma.user.findUnique({
+        where: { id: decoded.sub },
+        select: {
+          id: true,
+          email: true,
+          firstName: true,
+          lastName: true,
+          phone: true,
+          isActive: true,
+          role: {
+            select: {
+              id: true,
+              name: true,
+            },
           },
+          learner: { select: { id: true, learnerCode: true, status: true } },
+          instructor: { select: { id: true, employeeCode: true, isActive: true } },
+          staff: { select: { id: true, employeeCode: true, designation: true } },
         },
-        learner: { select: { id: true, learnerCode: true, status: true } },
-        instructor: { select: { id: true, employeeCode: true, isActive: true } },
-        staff: { select: { id: true, employeeCode: true, designation: true } },
-      },
-    });
+      })
+    );
 
     if (!user || !user.isActive) {
       return sendError(res, {

@@ -114,6 +114,19 @@ cd client
 npm run dev
 ```
 
+## Demo Showcase Credentials
+
+Running `npm --prefix server run prisma:seed` creates realistic demo accounts across all 4 roles (plus sample enquiries, enrollment, assessed & upcoming lessons, and a theory test attempt). These are also displayed with one-click autofill on the `/login` page.
+
+| Role | Email | Password |
+|---|---|---|
+| `ADMIN` | `admin@firstgear.demo` | `Admin@1234` |
+| `STAFF` | `staff@firstgear.demo` | `Staff@1234` |
+| `INSTRUCTOR` | `instructor@firstgear.demo` | `Instructor@1234` |
+| `LEARNER` | `learner@firstgear.demo` | `Learner@1234` |
+
+*(Set `SEED_DEMO=false` in `server/.env` before seeding in production to skip demo accounts.)*
+
 ## Default Seeded Courses
 
 | Course | Fee | Lessons | Duration | Highlights |
@@ -146,10 +159,13 @@ npm run dev
 - [API_DOCS.md](./API_DOCS.md) — Endpoint reference, RBAC matrix, request/response envelopes
 - [DEVELOPMENT_CHECKLIST.md](./DEVELOPMENT_CHECKLIST.md) — Live 8-phase checklist
 
-## Current Status
+## Current Status — All 8 Phases Complete
 
 - **Phase 1: Project Setup & Architecture** — Complete
 - **Phase 2: Database Design, Auth & RBAC** — Complete (migrated, seeded, E2E verified on Neon)
 - **Phase 3: Learner & Course Management** — Complete (migrated, E2E verified on Neon)
 - **Phase 4: Instructor, Vehicle & Scheduling Management** — Complete (`btree_gist` overlap constraints on Neon, 12 cars + 6 scooters seeded, business rules verified)
-- **Next**: Phase 5 — Learning and Progress Management
+- **Phase 5: Learning & Progress Management** — Complete (7-skill assessments, feedback, learner progress, read-only parent access token, 15 seeded theory MCQs with server-side grading)
+- **Phase 6: Licence & RTO Management** — Complete (LL tracking, auto 6-month expiry, 30-day wait rule, practice vehicle allocation, pass/fail & retest tracking, extra lessons)
+- **Phase 7: Finance & Fleet Management** — Complete (partial payments, Cash/Card/UPI, GST invoices with separate 0% GST govt licence fees, payroll, expenses, service/fuel/fines/driving logs, breakdown reports & lesson reassignment)
+- **Phase 8: Admin Dashboard & Analytics** — Complete (live KPIs, bar charts, course-wise revenue, running costs, 1st-attempt pass %, enquiry conversion rate, instructor performance & CSV report exports)

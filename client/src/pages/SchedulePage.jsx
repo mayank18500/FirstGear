@@ -9,7 +9,7 @@ import {
   X,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
-import { enrollmentApi, extractApiError, lessonApi } from '../services/api';
+import { enrollmentApi, extractApiError, lessonApi, progressApi } from '../services/api';
 
 const statusBadge = {
   SCHEDULED: 'bg-sky-50 text-sky-700',
@@ -61,6 +61,20 @@ export default function SchedulePage() {
   const [checkingAvail, setCheckingAvail] = useState(false);
   const [saving, setSaving] = useState(false);
   const [formError, setFormError] = useState(null);
+
+  const [assessLesson, setAssessLesson] = useState(null);
+  const [assessForm, setAssessForm] = useState({
+    clutchControl: 3,
+    steeringControl: 3,
+    brakingSmoothness: 3,
+    laneDiscipline: 3,
+    parkingSkill: 3,
+    trafficAwareness: 3,
+    roadSignCompliance: 3,
+    readyForTest: false,
+    feedback: '',
+    homework: '',
+  });
 
   const loadData = useCallback(async () => {
     setLoading(true);
@@ -172,6 +186,23 @@ export default function SchedulePage() {
       await loadData();
     } catch (err) {
       setError(extractApiError(err, 'Unable to mark lesson complete.'));
+    }
+  };
+
+  const handleSaveAssessment = async (e) => {
+    e.preventDefault();
+    if (!assessLesson) return;
+    setFormError(null);
+    setSaving(true);
+    try {
+      await progressApi.saveAssessment(assessLesson.id, assessForm);
+      setAssessLesson(null);
+      setSuccess('Skill assessment and feedback saved.');
+      await loadData();
+    } catch (err) {
+      setFormError(extractApiError(err, 'Unable to save assessment.'));
+    } finally {
+      setSaving(false);
     }
   };
 
@@ -324,28 +355,38 @@ export default function SchedulePage() {
                         )}
                       </td>
                       <td className="px-5 py-3 text-right">
-                        {isUpcoming && (
-                          <div className="flex justify-end gap-1.5">
-                            {canComplete && (
-                              <button
-                                type="button"
-                                onClick={() => handleComplete(l.id)}
-                                className="rounded-lg border border-brand-200 bg-brand-50 px-2.5 py-1 text-xs font-medium text-brand-700 hover:bg-brand-100"
-                              >
-                                Complete
-                              </button>
-                            )}
-                            {canBook && (
-                              <button
-                                type="button"
-                                onClick={() => handleCancel(l)}
-                                className="rounded-lg border border-slate-200 px-2.5 py-1 text-xs font-medium text-slate-600 hover:bg-red-50 hover:text-red-600"
-                              >
-                                Cancel
-                              </button>
-                            )}
-                          </div>
-                        )}
+                        <div className="flex justify-end gap-1.5">
+                          {canComplete && l.status !== 'CANCELLED' && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setFormError(null);
+                                setAssessLesson(l);
+                              }}
+                              className="rounded-lg border border-navy-200 bg-slate-50 px-2.5 py-1 text-xs font-medium text-navy-800 hover:bg-slate-100"
+                            >
+                              Assess
+                            </button>
+                          )}
+                          {isUpcoming && canComplete && (
+                            <button
+                              type="button"
+                              onClick={() => handleComplete(l.id)}
+                              className="rounded-lg border border-brand-200 bg-brand-50 px-2.5 py-1 text-xs font-medium text-brand-700 hover:bg-brand-100"
+                            >
+                              Complete
+                            </button>
+                          )}
+                          {isUpcoming && canBook && (
+                            <button
+                              type="button"
+                              onClick={() => handleCancel(l)}
+                              className="rounded-lg border border-slate-200 px-2.5 py-1 text-xs font-medium text-slate-600 hover:bg-red-50 hover:text-red-600"
+                            >
+                              Cancel
+                            </button>
+                          )}
+                        </div>
                       </td>
                     </tr>
                   );
@@ -355,6 +396,97 @@ export default function SchedulePage() {
           </table>
         </div>
       </section>
+
+      {assessLesson && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-navy-900/40 p-4">
+          <div className="max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-xl border border-slate-200 bg-white p-6 shadow-xl">
+            <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+              <h4 className="text-base font-semibold text-navy-900">
+                Assess {assessLesson.learner?.fullName} ({assessLesson.lessonCode})
+              </h4>
+              <button
+                type="button"
+                onClick={() => setAssessLesson(null)}
+                className="rounded p-1 hover:bg-slate-100"
+              >
+                <X className="h-5 w-5 text-slate-400" />
+              </button>
+            </div>
+            {formError && (
+              <div className="mt-3 rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700">
+                {formError}
+              </div>
+            )}
+            <form onSubmit={handleSaveAssessment} className="mt-4 space-y-3 text-xs">
+              <div className="grid grid-cols-2 gap-3">
+                {[
+                  ['clutchControl', 'Clutch & Gear'],
+                  ['steeringControl', 'Steering'],
+                  ['brakingSmoothness', 'Braking'],
+                  ['laneDiscipline', 'Lane Discipline'],
+                  ['parkingSkill', 'Parking'],
+                  ['trafficAwareness', 'Traffic Awareness'],
+                  ['roadSignCompliance', 'Road Signs'],
+                ].map(([k, label]) => (
+                  <label key={k} className="block">
+                    <span className="font-medium text-navy-800">
+                      {label}: {assessForm[k]}/5
+                    </span>
+                    <input
+                      type="range"
+                      min="1"
+                      max="5"
+                      value={assessForm[k]}
+                      onChange={(e) =>
+                        setAssessForm((f) => ({ ...f, [k]: Number(e.target.value) }))
+                      }
+                      className="mt-1 w-full accent-brand-600"
+                    />
+                  </label>
+                ))}
+              </div>
+              <textarea
+                rows={2}
+                placeholder="Instructor feedback..."
+                value={assessForm.feedback}
+                onChange={(e) => setAssessForm((f) => ({ ...f, feedback: e.target.value }))}
+                className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+              />
+              <input
+                placeholder="Practice focus / homework (optional)"
+                value={assessForm.homework}
+                onChange={(e) => setAssessForm((f) => ({ ...f, homework: e.target.value }))}
+                className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+              />
+              <label className="flex items-center gap-2 text-slate-700">
+                <input
+                  type="checkbox"
+                  checked={assessForm.readyForTest}
+                  onChange={(e) => setAssessForm((f) => ({ ...f, readyForTest: e.target.checked }))}
+                />
+                <span>Mark learner ready for RTO driving test</span>
+              </label>
+              <div className="flex justify-end gap-2 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setAssessLesson(null)}
+                  className="rounded-lg border border-slate-200 px-4 py-2 text-sm text-slate-600"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={saving}
+                  className="inline-flex items-center gap-2 rounded-lg bg-brand-600 px-4 py-2 text-sm font-medium text-white hover:bg-brand-700 disabled:opacity-60"
+                >
+                  {saving && <Loader2 className="h-4 w-4 animate-spin" />}
+                  <span>Save Assessment</span>
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
 
       {showBook && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-navy-900/40 p-4">

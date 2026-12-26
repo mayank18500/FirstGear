@@ -16,10 +16,10 @@ const phaseChecklist = [
   { phase: 'Phase 2', title: 'Database Schema, Auth & RBAC', status: 'Done' },
   { phase: 'Phase 3', title: 'Learner, Enquiry & Course Management', status: 'Done' },
   { phase: 'Phase 4', title: 'Instructor, Vehicle & Lesson Scheduling', status: 'Done' },
-  { phase: 'Phase 5', title: 'Learning Progress & Theory Tests', status: 'Upcoming' },
-  { phase: 'Phase 6', title: 'Licence & RTO Management', status: 'Upcoming' },
-  { phase: 'Phase 7', title: 'Finance & Fleet Management', status: 'Upcoming' },
-  { phase: 'Phase 8', title: 'Admin Dashboard & Analytics', status: 'Upcoming' },
+  { phase: 'Phase 5', title: 'Learning Progress & Theory Tests', status: 'Done' },
+  { phase: 'Phase 6', title: 'Licence & RTO Management', status: 'Done' },
+  { phase: 'Phase 7', title: 'Finance & Fleet Management', status: 'Done' },
+  { phase: 'Phase 8', title: 'Admin Dashboard & Analytics', status: 'Done' },
 ];
 
 export default function SystemStatusPage() {
@@ -34,7 +34,7 @@ export default function SystemStatusPage() {
       {/* Header Banner */}
       <div className="flex flex-col gap-4 rounded-xl border border-slate-200 bg-white p-6 shadow-sm sm:flex-row sm:items-center sm:justify-between">
         <div>
-          <h2 className="text-xl font-semibold text-navy-900">Phase 1 System Verification</h2>
+          <h2 className="text-xl font-semibold text-navy-900">System Verification</h2>
           <p className="mt-1 text-sm text-slate-600">
             Live connectivity check between the React (Vite) frontend, Express API, and Neon
             Serverless PostgreSQL via Prisma.
@@ -69,7 +69,7 @@ export default function SystemStatusPage() {
         <div className="flex items-start gap-3 rounded-xl border border-brand-200 bg-brand-50 p-4 text-sm text-brand-800">
           <CheckCircle2 className="mt-0.5 h-5 w-5 shrink-0 text-brand-600" />
           <div>
-            <p className="font-semibold">All Phase 1 services are connected</p>
+            <p className="font-semibold">All services are connected</p>
             <p className="mt-0.5">
               Frontend requests are proxied cleanly to Express, and Prisma executed{' '}
               <code className="rounded bg-brand-100 px-1.5 py-0.5 text-xs font-mono">SELECT 1</code>{' '}

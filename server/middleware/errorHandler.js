@@ -1,5 +1,6 @@
 const env = require('../config/env');
 const { sendError } = require('../utils/apiResponse');
+const { isTransientConnectionError } = require('../utils/dbRetry');
 
 const notFoundHandler = (req, res) => {
   return sendError(res, {
@@ -32,6 +33,10 @@ const errorHandler = (err, req, res, next) => {
     statusCode = 400;
     code = 'INVALID_REFERENCE';
     message = 'Referenced record does not exist.';
+  } else if (isTransientConnectionError(err)) {
+    statusCode = 503;
+    code = 'DATABASE_UNAVAILABLE';
+    message = 'Database is waking up or temporarily unreachable. Please retry in a moment.';
   } else if (
     err &&
     typeof err.message === 'string' &&

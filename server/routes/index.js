@@ -10,6 +10,12 @@ const documentRoutes = require('./document.routes');
 const instructorRoutes = require('./instructor.routes');
 const vehicleRoutes = require('./vehicle.routes');
 const lessonRoutes = require('./lesson.routes');
+const progressRoutes = require('./progress.routes');
+const theoryRoutes = require('./theory.routes');
+const licenceRoutes = require('./licence.routes');
+const financeRoutes = require('./finance.routes');
+const fleetRoutes = require('./fleet.routes');
+const analyticsRoutes = require('./analytics.routes');
 const { sendSuccess } = require('../utils/apiResponse');
 
 const router = express.Router();
@@ -20,7 +26,7 @@ router.get('/', (req, res) => {
     data: {
       name: 'FirstGear API',
       version: '1.0.0',
-      phase: 'Phase 4 - Instructor, Vehicle & Scheduling Management',
+      phase: 'Phase 8 - Complete Driving School Management System',
       endpoints: {
         health: '/api/health',
         auth: '/api/auth',
@@ -32,6 +38,12 @@ router.get('/', (req, res) => {
         instructors: '/api/instructors',
         vehicles: '/api/vehicles',
         lessons: '/api/lessons',
+        progress: '/api/progress',
+        theory: '/api/theory',
+        licences: '/api/licences',
+        finance: '/api/finance',
+        fleet: '/api/fleet',
+        analytics: '/api/analytics',
         adminUsers: '/api/admin/users',
       },
     },
@@ -48,6 +60,12 @@ router.use('/documents', documentRoutes);
 router.use('/instructors', instructorRoutes);
 router.use('/vehicles', vehicleRoutes);
 router.use('/lessons', lessonRoutes);
+router.use('/progress', progressRoutes);
+router.use('/theory', theoryRoutes);
+router.use('/licences', licenceRoutes);
+router.use('/finance', financeRoutes);
+router.use('/fleet', fleetRoutes);
+router.use('/analytics', analyticsRoutes);
 router.use('/admin', adminRoutes);
 
 module.exports = router;
