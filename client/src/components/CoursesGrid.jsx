@@ -49,7 +49,7 @@ export default function CoursesGrid({ courses = [], loading = false, error = nul
         return (
           <div
             key={course.id}
-            className="flex flex-col justify-between rounded-xl border border-slate-200 bg-white p-5 shadow-sm"
+            className="flex flex-col justify-between rounded-xl border border-slate-200/90 bg-white p-4 shadow-surface transition-all duration-150 hover:border-slate-300 hover:shadow-elevated"
           >
             <div>
               <div className="flex items-start justify-between gap-3">

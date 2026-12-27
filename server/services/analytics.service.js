@@ -28,6 +28,9 @@ const getDashboardAnalytics = async () => {
     firstAttemptTests,
     expenses,
     instructors,
+    allLearnerLicences,
+    allRtoTests,
+    allLessonsForAttribution,
   ] = await Promise.all([
     withDbRetry(() => prisma.learner.count()),
     withDbRetry(() => prisma.enrollment.count({ where: { status: 'ACTIVE' } })),
@@ -86,10 +89,32 @@ const getDashboardAnalytics = async () => {
         select: {
           id: true,
           employeeCode: true,
+          vehicleCategory: true,
           user: { select: { firstName: true, lastName: true } },
-          lessons: { where: { status: 'COMPLETED' }, select: { id: true } },
+          lessons: { where: { status: 'COMPLETED' }, select: { id: true, learnerId: true } },
           assessments: { select: { overallScore: true } },
         },
+      })
+    ),
+    withDbRetry(() =>
+      prisma.learnerLicence.findMany({
+        select: { learnerId: true, verificationStatus: true },
+      })
+    ),
+    withDbRetry(() =>
+      prisma.rtoTest.findMany({
+        select: {
+          learnerId: true,
+          enrollmentId: true,
+          attemptNumber: true,
+          result: true,
+        },
+      })
+    ),
+    withDbRetry(() =>
+      prisma.lesson.findMany({
+        where: { status: { in: ['COMPLETED', 'SCHEDULED', 'RESCHEDULED'] } },
+        select: { enrollmentId: true, instructorId: true, learnerId: true, status: true },
       })
     ),
   ]);
@@ -145,20 +170,157 @@ const getDashboardAnalytics = async () => {
   const enquiryConversionRate =
     enquiriesTotal > 0 ? Number(((enquiriesConverted / enquiriesTotal) * 100).toFixed(1)) : 0;
 
-  const instructorPerformance = instructors.map((i) => ({
-    employeeCode: i.employeeCode,
-    instructorName: `${i.user.firstName} ${i.user.lastName}`.trim(),
-    completedLessons: i.lessons.length,
-    assessedCount: i.assessments.length,
-    avgSkillScore:
-      i.assessments.length > 0
+  // === Licence Conversion Funnel (distinct learners) ===
+  const llLearnerIds = new Set();
+  const verifiedLlLearnerIds = new Set();
+  for (const ll of allLearnerLicences) {
+    llLearnerIds.add(ll.learnerId);
+    if (ll.verificationStatus === 'VERIFIED') verifiedLlLearnerIds.add(ll.learnerId);
+  }
+
+  const passedLearnerIds = new Set();
+  const passedFirstAttemptIds = new Set();
+  const appearedLearnerIds = new Set();
+  const scheduledTestLearnerIds = new Set();
+  const failedLearnerIds = new Set();
+
+  for (const t of allRtoTests) {
+    if (t.result === 'SCHEDULED') scheduledTestLearnerIds.add(t.learnerId);
+    if (['PASSED', 'FAILED', 'ABSENT'].includes(t.result)) appearedLearnerIds.add(t.learnerId);
+    if (t.result === 'PASSED') {
+      passedLearnerIds.add(t.learnerId);
+      if (t.attemptNumber === 1) passedFirstAttemptIds.add(t.learnerId);
+    }
+    if (t.result === 'FAILED') failedLearnerIds.add(t.learnerId);
+  }
+
+  const passedAfterRetestIds = new Set(
+    [...passedLearnerIds].filter((id) => !passedFirstAttemptIds.has(id))
+  );
+  const failedPendingRetestIds = new Set(
+    [...failedLearnerIds].filter((id) => !passedLearnerIds.has(id))
+  );
+
+  const licenceSummary = {
+    totalLearners,
+    withLearnerLicence: llLearnerIds.size,
+    verifiedLearnerLicence: verifiedLlLearnerIds.size,
+    scheduledTests: scheduledTestLearnerIds.size,
+    appearedForTest: appearedLearnerIds.size,
+    gotPermanentLicence: passedLearnerIds.size,
+    passedFirstAttempt: passedFirstAttemptIds.size,
+    passedAfterRetest: passedAfterRetestIds.size,
+    failedPendingRetest: failedPendingRetestIds.size,
+    licenceConversionPercent:
+      totalLearners > 0
+        ? Number(((passedLearnerIds.size / totalLearners) * 100).toFixed(1))
+        : 0,
+    testSuccessPercent:
+      appearedLearnerIds.size > 0
+        ? Number(((passedLearnerIds.size / appearedLearnerIds.size) * 100).toFixed(1))
+        : 0,
+  };
+
+  // === Worker / Instructor Performance Hierarchy ===
+  // Determine primary instructor per enrollment (most completed lessons, fallback most lessons)
+  const enrollmentInstructorCounts = new Map();
+  const instructorUniqueLearners = new Map();
+  for (const l of allLessonsForAttribution) {
+    if (!instructorUniqueLearners.has(l.instructorId)) {
+      instructorUniqueLearners.set(l.instructorId, new Set());
+    }
+    instructorUniqueLearners.get(l.instructorId).add(l.learnerId);
+
+    if (!enrollmentInstructorCounts.has(l.enrollmentId)) {
+      enrollmentInstructorCounts.set(l.enrollmentId, new Map());
+    }
+    const counts = enrollmentInstructorCounts.get(l.enrollmentId);
+    const weight = l.status === 'COMPLETED' ? 10 : 1;
+    counts.set(l.instructorId, (counts.get(l.instructorId) || 0) + weight);
+  }
+
+  const primaryInstructorByEnrollment = new Map();
+  for (const [enrollmentId, counts] of enrollmentInstructorCounts.entries()) {
+    let bestInsId = null;
+    let bestWeight = -1;
+    for (const [insId, w] of counts.entries()) {
+      if (w > bestWeight) {
+        bestWeight = w;
+        bestInsId = insId;
+      }
+    }
+    if (bestInsId) primaryInstructorByEnrollment.set(enrollmentId, bestInsId);
+  }
+
+  const instructorTestedLearners = new Map();
+  const instructorPassedLearners = new Map();
+  for (const t of allRtoTests) {
+    if (!['PASSED', 'FAILED'].includes(t.result)) continue;
+    const insId = primaryInstructorByEnrollment.get(t.enrollmentId);
+    if (!insId) continue;
+    if (!instructorTestedLearners.has(insId)) instructorTestedLearners.set(insId, new Set());
+    instructorTestedLearners.get(insId).add(t.learnerId);
+    if (t.result === 'PASSED') {
+      if (!instructorPassedLearners.has(insId)) instructorPassedLearners.set(insId, new Set());
+      instructorPassedLearners.get(insId).add(t.learnerId);
+    }
+  }
+
+  const maxCompletedLessons = Math.max(1, ...instructors.map((i) => i.lessons.length));
+  const rawPerformance = instructors.map((i) => {
+    const completedLessons = i.lessons.length;
+    const assessedCount = i.assessments.length;
+    const avgSkillScore =
+      assessedCount > 0
         ? Number(
-            (
-              i.assessments.reduce((sum, a) => sum + Number(a.overallScore), 0) /
-              i.assessments.length
-            ).toFixed(2)
+            (i.assessments.reduce((sum, a) => sum + Number(a.overallScore), 0) / assessedCount).toFixed(2)
           )
-        : null,
+        : null;
+    const uniqueLearners = instructorUniqueLearners.get(i.id)?.size || 0;
+    const learnersTested = instructorTestedLearners.get(i.id)?.size || 0;
+    const learnersPassed = instructorPassedLearners.get(i.id)?.size || 0;
+    const passRate =
+      learnersTested > 0 ? Number(((learnersPassed / learnersTested) * 100).toFixed(1)) : null;
+
+    // Composite performance score (0-100), dynamically re-weighted for available signals
+    const components = [
+      { value: (completedLessons / maxCompletedLessons) * 100, weight: 0.35 },
+      ...(avgSkillScore !== null ? [{ value: (avgSkillScore / 5) * 100, weight: 0.35 }] : []),
+      ...(passRate !== null ? [{ value: passRate, weight: 0.30 }] : []),
+    ];
+    const totalWeight = components.reduce((s, c) => s + c.weight, 0);
+    const hasActivity = completedLessons > 0 || assessedCount > 0 || learnersTested > 0;
+    const performanceScore =
+      hasActivity && totalWeight > 0
+        ? Number((components.reduce((s, c) => s + c.value * c.weight, 0) / totalWeight).toFixed(1))
+        : 0;
+
+    return {
+      employeeCode: i.employeeCode,
+      instructorName: `${i.user.firstName} ${i.user.lastName}`.trim(),
+      vehicleCategory: i.vehicleCategory,
+      completedLessons,
+      assessedCount,
+      avgSkillScore,
+      uniqueLearners,
+      learnersTested,
+      learnersPassed,
+      passRate,
+      performanceScore,
+    };
+  });
+
+  rawPerformance.sort(
+    (a, b) =>
+      b.performanceScore - a.performanceScore ||
+      b.learnersPassed - a.learnersPassed ||
+      b.completedLessons - a.completedLessons ||
+      (b.avgSkillScore || 0) - (a.avgSkillScore || 0)
+  );
+
+  const instructorPerformance = rawPerformance.map((row, idx) => ({
+    rank: idx + 1,
+    ...row,
   }));
 
   return {
@@ -171,7 +333,10 @@ const getDashboardAnalytics = async () => {
       outstandingPaymentsTotal: Number(outstandingPaymentsTotal.toFixed(2)),
       firstAttemptPassPercent,
       enquiryConversionRate,
+      learnersLicensed: licenceSummary.gotPermanentLicence,
+      licenceConversionPercent: licenceSummary.licenceConversionPercent,
     },
+    licenceSummary,
     revenue: {
       daily: Number(daily.toFixed(2)),
       weekly: Number(weekly.toFixed(2)),

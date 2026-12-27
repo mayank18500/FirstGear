@@ -224,8 +224,11 @@ const getLearnerProgress = async ({ learnerId, requester }) => {
     throw new AppError('You can only view your own progress.', 403, 'FORBIDDEN');
   }
   if (role === 'INSTRUCTOR') {
+    if (!requester.instructor?.id) {
+      throw new AppError('You can only view progress for learners assigned to you.', 403, 'FORBIDDEN');
+    }
     const assigned = await prisma.lesson.findFirst({
-      where: { learnerId, instructorId: requester.instructor?.id || '' },
+      where: { learnerId, instructorId: requester.instructor.id },
       select: { id: true },
     });
     if (!assigned) {

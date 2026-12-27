@@ -1,6 +1,7 @@
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
 import { AppProvider } from './context/AppContext';
 import { AuthProvider } from './context/AuthContext';
+import { ToastProvider } from './components/ui/Toast';
 import ProtectedRoute from './components/ProtectedRoute';
 import MainLayout from './layouts/MainLayout';
 import LoginPage from './pages/LoginPage';
@@ -33,7 +34,8 @@ export default function App() {
   return (
     <AppProvider>
       <AuthProvider>
-        <BrowserRouter>
+        <ToastProvider>
+          <BrowserRouter>
           <Routes>
             {/* Public auth routes */}
             <Route path="/login" element={<LoginPage />} />
@@ -111,6 +113,7 @@ export default function App() {
             />
           </Routes>
         </BrowserRouter>
+        </ToastProvider>
       </AuthProvider>
     </AppProvider>
   );

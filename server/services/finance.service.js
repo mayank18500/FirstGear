@@ -119,7 +119,10 @@ const recordPayment = async ({ payload, actorId, ipAddress }) => {
 };
 
 const getBalances = async ({ requester }) => {
-  const where = requester.role.name === 'LEARNER' ? { learnerId: requester.learner?.id || '' } : {};
+  if (requester.role.name === 'LEARNER' && !requester.learner?.id) {
+    return { items: [], totalOutstandingInr: 0 };
+  }
+  const where = requester.role.name === 'LEARNER' ? { learnerId: requester.learner.id } : {};
   const enrollments = await withDbRetry(() =>
     prisma.enrollment.findMany({
       where,
@@ -173,7 +176,10 @@ const getBalances = async ({ requester }) => {
 };
 
 const listInvoices = async ({ requester }) => {
-  const where = requester.role.name === 'LEARNER' ? { learnerId: requester.learner?.id || '' } : {};
+  if (requester.role.name === 'LEARNER' && !requester.learner?.id) {
+    return [];
+  }
+  const where = requester.role.name === 'LEARNER' ? { learnerId: requester.learner.id } : {};
   const rows = await withDbRetry(() =>
     prisma.invoice.findMany({
       where,

@@ -1,39 +1,63 @@
-export default function StatusCard({ title, value, subtitle, icon: Icon, tone = 'neutral' }) {
+export default function StatusCard({
+  title,
+  value,
+  subtitle,
+  icon: Icon,
+  tone = 'neutral',
+  trend = null, // { label: string, tone?: 'positive' | 'negative' | 'neutral' }
+}) {
   const toneStyles = {
-    success: {
-      badge: 'bg-brand-50 text-brand-700 border-brand-200',
-      iconWrap: 'bg-brand-50 text-brand-600',
-    },
-    warning: {
-      badge: 'bg-amber-50 text-amber-700 border-amber-200',
-      iconWrap: 'bg-amber-50 text-amber-600',
-    },
-    danger: {
-      badge: 'bg-red-50 text-red-700 border-red-200',
-      iconWrap: 'bg-red-50 text-red-600',
-    },
-    neutral: {
-      badge: 'bg-slate-100 text-slate-700 border-slate-200',
-      iconWrap: 'bg-slate-100 text-slate-600',
-    },
+    primary: 'bg-brand-50 text-brand-600 border-brand-100',
+    navy: 'bg-navy-900/5 text-navy-900 border-navy-900/10',
+    success: 'bg-emerald-50 text-emerald-700 border-emerald-100',
+    warning: 'bg-amber-50 text-amber-700 border-amber-100',
+    danger: 'bg-rose-50 text-rose-700 border-rose-100',
+    neutral: 'bg-slate-100 text-slate-600 border-slate-200/80',
   };
 
-  const styles = toneStyles[tone] || toneStyles.neutral;
+  const trendStyles = {
+    positive: 'bg-emerald-50 text-emerald-700 border-emerald-200/80',
+    negative: 'bg-rose-50 text-rose-700 border-rose-200/80',
+    neutral: 'bg-slate-100 text-slate-600 border-slate-200/80',
+  };
+
+  const iconClass = toneStyles[tone] || toneStyles.neutral;
 
   return (
-    <div className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
-      <div className="flex items-start justify-between gap-4">
-        <div className="min-w-0">
-          <p className="text-xs font-medium uppercase tracking-wider text-slate-500">{title}</p>
-          <p className="mt-2 truncate text-2xl font-semibold text-navy-900">{value}</p>
+    <div className="group rounded-xl border border-slate-200/90 bg-white px-4 py-3.5 shadow-surface transition-all duration-150 hover:border-slate-300 hover:shadow-elevated">
+      <div className="flex items-start justify-between gap-3">
+        <div className="min-w-0 flex-1">
+          <p className="truncate text-[11px] font-medium uppercase tracking-wider text-slate-500">
+            {title}
+          </p>
+          <div className="mt-1.5 flex flex-wrap items-baseline gap-2">
+            <p className="truncate text-[22px] font-semibold leading-tight tabular-nums tracking-tight text-navy-900">
+              {value}
+            </p>
+            {trend?.label && (
+              <span
+                className={`inline-flex items-center rounded-md border px-1.5 py-0.5 text-[10px] font-semibold leading-none ${
+                  trendStyles[trend.tone || 'neutral']
+                }`}
+              >
+                {trend.label}
+              </span>
+            )}
+          </div>
         </div>
         {Icon && (
-          <div className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-lg ${styles.iconWrap}`}>
-            <Icon className="h-5 w-5" />
+          <div
+            className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-[10px] border transition-colors ${iconClass}`}
+          >
+            <Icon className="h-4 w-4" />
           </div>
         )}
       </div>
-      {subtitle && <p className="mt-3 text-sm text-slate-500">{subtitle}</p>}
+      {subtitle && (
+        <p className="mt-2 truncate text-xs text-slate-500" title={subtitle}>
+          {subtitle}
+        </p>
+      )}
     </div>
   );
 }

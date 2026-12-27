@@ -1,38 +1,22 @@
-import { useCallback, useEffect, useState } from 'react';
-import {
-  AlertCircle,
-  Bell,
-  CalendarClock,
-  CheckCircle2,
-  Loader2,
-  Plus,
-  X,
-} from 'lucide-react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { Bell, Loader2, Plus, X } from 'lucide-react';
+import PageHeader from '../components/ui/PageHeader';
+import DataTable from '../components/ui/DataTable';
+import StatusBadge from '../components/ui/StatusBadge';
+import ConfirmDialog from '../components/ui/ConfirmDialog';
+import { useToast } from '../components/ui/Toast';
+import DetailDrawer, {
+  ActivityTimeline,
+  DetailField,
+  DetailSection,
+} from '../components/ui/DetailDrawer';
 import { useAuth } from '../context/AuthContext';
 import { enrollmentApi, extractApiError, lessonApi, progressApi } from '../services/api';
-
-const statusBadge = {
-  SCHEDULED: 'bg-sky-50 text-sky-700',
-  RESCHEDULED: 'bg-amber-50 text-amber-700',
-  COMPLETED: 'bg-brand-50 text-brand-700',
-  CANCELLED: 'bg-slate-200 text-slate-600',
-  NO_SHOW: 'bg-red-50 text-red-700',
-};
-
-const formatDateTime = (iso) => {
-  const d = new Date(iso);
-  return d.toLocaleString('en-IN', {
-    day: '2-digit',
-    month: 'short',
-    hour: '2-digit',
-    minute: '2-digit',
-    hour12: true,
-    timeZone: 'Asia/Kolkata',
-  });
-};
+import { formatDateTime } from '../utils/formatters';
 
 export default function SchedulePage() {
   const { role } = useAuth();
+  const toast = useToast();
   const canBook = role === 'ADMIN' || role === 'STAFF' || role === 'LEARNER';
   const canComplete = role === 'ADMIN' || role === 'STAFF' || role === 'INSTRUCTOR';
 
@@ -41,10 +25,10 @@ export default function SchedulePage() {
   const [enrollments, setEnrollments] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
-  const [success, setSuccess] = useState(null);
-  const [dateFilter, setDateFilter] = useState('');
-  const [statusFilter, setStatusFilter] = useState('');
+  const [cancelTarget, setCancelTarget] = useState(null);
+  const [cancelling, setCancelling] = useState(false);
 
+  const [selected, setSelected] = useState(null);
   const [showBook, setShowBook] = useState(false);
   const [bookForm, setBookForm] = useState({
     enrollmentId: '',
@@ -81,16 +65,12 @@ export default function SchedulePage() {
     setError(null);
     try {
       const [lessonRes, remList, enrRes] = await Promise.all([
-        lessonApi.list({
-          ...(dateFilter ? { date: dateFilter } : {}),
-          ...(statusFilter ? { status: statusFilter } : {}),
-          limit: 50,
-        }),
+        lessonApi.list({ limit: 100 }),
         lessonApi.reminders(),
         canBook ? enrollmentApi.list({ status: 'ACTIVE', limit: 50 }) : Promise.resolve({ items: [] }),
       ]);
-      setLessons(lessonRes.items);
-      setReminders(remList);
+      setLessons(lessonRes.items || []);
+      setReminders(remList || []);
       setEnrollments(enrRes.items || []);
       setBookForm((f) => ({
         ...f,
@@ -101,7 +81,7 @@ export default function SchedulePage() {
     } finally {
       setLoading(false);
     }
-  }, [dateFilter, statusFilter, canBook]);
+  }, [canBook]);
 
   useEffect(() => {
     loadData();
@@ -134,7 +114,6 @@ export default function SchedulePage() {
   const handleBook = async (e) => {
     e.preventDefault();
     setFormError(null);
-    setSuccess(null);
     setSaving(true);
     try {
       const isoStart = `${bookForm.date}T${bookForm.time}:00+05:30`;
@@ -150,7 +129,7 @@ export default function SchedulePage() {
       });
       setShowBook(false);
       setAvail(null);
-      setSuccess('Lesson booked and reminders scheduled.');
+      toast.success('Lesson booked and reminders scheduled.');
       await loadData();
     } catch (err) {
       setFormError(extractApiError(err, 'Booking failed.'));
@@ -159,35 +138,39 @@ export default function SchedulePage() {
     }
   };
 
-  const handleCancel = async (lesson) => {
-    const hrsUntil = (new Date(lesson.scheduledStart).getTime() - Date.now()) / (1000 * 60 * 60);
-    const msg =
-      hrsUntil < 3
-        ? `This lesson starts in less than 3 hours. Cancelling WILL still consume 1 lesson credit. Continue?`
-        : `Cancel lesson ${lesson.lessonCode}? No credit will be consumed.`;
-    if (!window.confirm(msg)) return;
-    setError(null);
-    setSuccess(null);
+  const handleCancel = useCallback((lesson) => {
+    setCancelTarget(lesson);
+  }, []);
+
+  const confirmCancel = async () => {
+    if (!cancelTarget) return;
+    setCancelling(true);
     try {
-      const res = await lessonApi.cancel(lesson.id, 'Cancelled via schedule');
-      setSuccess(res.message);
+      const res = await lessonApi.cancel(cancelTarget.id, 'Cancelled via schedule');
+      toast.success(res.message || 'Lesson cancelled.');
+      setCancelTarget(null);
+      setSelected(null);
       await loadData();
     } catch (err) {
-      setError(extractApiError(err, 'Unable to cancel lesson.'));
+      toast.error(extractApiError(err, 'Unable to cancel lesson.'));
+    } finally {
+      setCancelling(false);
     }
   };
 
-  const handleComplete = async (lessonId) => {
-    setError(null);
-    setSuccess(null);
-    try {
-      await lessonApi.complete(lessonId);
-      setSuccess('Lesson marked completed and 1 credit counted.');
-      await loadData();
-    } catch (err) {
-      setError(extractApiError(err, 'Unable to mark lesson complete.'));
-    }
-  };
+  const handleComplete = useCallback(
+    async (lessonId) => {
+      try {
+        await lessonApi.complete(lessonId);
+        toast.success('Lesson marked completed and 1 credit counted.');
+        setSelected(null);
+        await loadData();
+      } catch (err) {
+        toast.error(extractApiError(err, 'Unable to mark lesson complete.'));
+      }
+    },
+    [loadData, toast]
+  );
 
   const handleSaveAssessment = async (e) => {
     e.preventDefault();
@@ -197,7 +180,7 @@ export default function SchedulePage() {
     try {
       await progressApi.saveAssessment(assessLesson.id, assessForm);
       setAssessLesson(null);
-      setSuccess('Skill assessment and feedback saved.');
+      toast.success('Skill assessment and feedback saved.');
       await loadData();
     } catch (err) {
       setFormError(extractApiError(err, 'Unable to save assessment.'));
@@ -206,39 +189,152 @@ export default function SchedulePage() {
     }
   };
 
-  return (
-    <div className="space-y-6">
-      <div className="flex flex-col gap-4 rounded-xl border border-slate-200 bg-white p-6 shadow-sm sm:flex-row sm:items-center sm:justify-between">
-        <div>
-          <h2 className="text-xl font-semibold text-navy-900">Lesson Schedule</h2>
-          <p className="mt-1 text-sm text-slate-500">
-            Operating hours: 06:00 AM – 08:00 PM (IST) · Overlap-protected by PostgreSQL.
-          </p>
-        </div>
+  const columns = useMemo(
+    () => [
+      {
+        id: 'scheduledStart',
+        label: 'Lesson / Time',
+        accessor: 'scheduledStart',
+        width: 210,
+        hideable: false,
+        filter: { type: 'date' },
+        render: (l) => (
+          <div className="min-w-0">
+            <p className="truncate font-medium text-navy-900">{formatDateTime(l.scheduledStart)}</p>
+            <p className="truncate font-mono text-[11px] text-slate-400">
+              {l.lessonCode} · {l.durationMinutes} min
+            </p>
+          </div>
+        ),
+      },
+      {
+        id: 'learner',
+        label: 'Learner',
+        accessor: (l) => l.learner?.fullName || '',
+        width: 170,
+      },
+      {
+        id: 'course',
+        label: 'Course',
+        accessor: (l) => l.enrollment?.course?.name || '',
+        width: 150,
+      },
+      {
+        id: 'instructor',
+        label: 'Instructor',
+        accessor: (l) => l.instructor?.fullName || '',
+        width: 160,
+      },
+      {
+        id: 'vehicle',
+        label: 'Vehicle',
+        accessor: (l) => l.vehicle?.vehicleCode || '',
+        width: 140,
+        mono: true,
+        render: (l) => (
+          <div>
+            <p className="font-mono text-xs text-navy-900">{l.vehicle?.vehicleCode}</p>
+            <p className="font-mono text-[10px] text-slate-400">
+              {l.vehicle?.registrationNumber}
+            </p>
+          </div>
+        ),
+      },
+      {
+        id: 'status',
+        label: 'Status',
+        accessor: 'status',
+        width: 130,
+        filter: {
+          type: 'select',
+          options: [
+            { value: 'SCHEDULED', label: 'Scheduled' },
+            { value: 'RESCHEDULED', label: 'Rescheduled' },
+            { value: 'COMPLETED', label: 'Completed' },
+            { value: 'CANCELLED', label: 'Cancelled' },
+          ],
+        },
+        render: (l) => <StatusBadge status={l.status} />,
+      },
+      {
+        id: 'actions',
+        label: 'Actions',
+        sortable: false,
+        searchable: false,
+        align: 'right',
+        width: 210,
+        render: (l) => {
+          const isUpcoming = l.status === 'SCHEDULED' || l.status === 'RESCHEDULED';
+          return (
+            <div className="flex justify-end gap-1">
+              {canComplete && l.status !== 'CANCELLED' && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setFormError(null);
+                    setAssessLesson(l);
+                  }}
+                  className="rounded-md border border-slate-200 bg-white px-2 py-1 text-[11px] font-medium text-navy-900 hover:bg-slate-50"
+                >
+                  Assess
+                </button>
+              )}
+              {isUpcoming && canComplete && (
+                <button
+                  type="button"
+                  onClick={() => handleComplete(l.id)}
+                  className="rounded-md border border-emerald-200 bg-emerald-50 px-2 py-1 text-[11px] font-medium text-emerald-700 hover:bg-emerald-100"
+                >
+                  Complete
+                </button>
+              )}
+              {isUpcoming && canBook && (
+                <button
+                  type="button"
+                  onClick={() => handleCancel(l)}
+                  className="rounded-md border border-slate-200 bg-white px-2 py-1 text-[11px] font-medium text-slate-600 hover:bg-rose-50 hover:text-rose-700"
+                >
+                  Cancel
+                </button>
+              )}
+            </div>
+          );
+        },
+      },
+    ],
+    [canBook, canComplete, handleCancel, handleComplete]
+  );
 
-        {canBook && (
-          <button
-            type="button"
-            onClick={() => {
-              setFormError(null);
-              setAvail(null);
-              setShowBook(true);
-            }}
-            className="inline-flex items-center justify-center gap-2 rounded-lg bg-brand-600 px-4 py-2.5 text-sm font-medium text-white hover:bg-brand-700"
-          >
-            <Plus className="h-4 w-4" />
-            <span>Book Lesson</span>
-          </button>
-        )}
-      </div>
+  return (
+    <div className="space-y-4">
+      <PageHeader
+        title="Lesson Schedule"
+        subtitle="Operating hours: 06:00 AM – 08:00 PM (IST) · Overlap-protected by PostgreSQL."
+        actions={
+          canBook && (
+            <button
+              type="button"
+              onClick={() => {
+                setFormError(null);
+                setAvail(null);
+                setShowBook(true);
+              }}
+              className="inline-flex items-center gap-1.5 rounded-md bg-brand-600 px-3.5 py-2 text-xs font-medium text-white hover:bg-brand-700"
+            >
+              <Plus className="h-3.5 w-3.5" />
+              <span>Book Lesson</span>
+            </button>
+          )
+        }
+      />
 
       {reminders.length > 0 && (
-        <div className="rounded-xl border border-sky-200 bg-sky-50 p-4">
-          <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-sky-800">
-            <Bell className="h-4 w-4" />
+        <div className="rounded-lg border border-brand-200 bg-brand-50/70 px-4 py-2.5">
+          <div className="flex items-center gap-2 text-[11px] font-semibold uppercase tracking-wider text-brand-700">
+            <Bell className="h-3.5 w-3.5" />
             <span>Upcoming Reminders ({reminders.length})</span>
           </div>
-          <ul className="mt-2 space-y-1 text-xs text-sky-900">
+          <ul className="mt-1 space-y-0.5 text-xs text-navy-800">
             {reminders.slice(0, 3).map((r) => (
               <li key={r.id}>• {r.message}</li>
             ))}
@@ -246,174 +342,133 @@ export default function SchedulePage() {
         </div>
       )}
 
-      {error && (
-        <div className="flex items-start gap-2 rounded-xl border border-red-200 bg-red-50 p-3.5 text-sm text-red-700">
-          <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
-          <span>{error}</span>
-        </div>
-      )}
-      {success && (
-        <div className="flex items-start gap-2 rounded-xl border border-brand-200 bg-brand-50 p-3.5 text-sm text-brand-800">
-          <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-brand-600" />
-          <span>{success}</span>
-        </div>
-      )}
+      <DataTable
+        tableId="schedule-lessons"
+        columns={columns}
+        data={lessons}
+        loading={loading}
+        error={error}
+        onRetry={loadData}
+        onRowClick={(row) => setSelected(row)}
+        searchPlaceholder="Search lesson code, learner, instructor, or vehicle..."
+        emptyTitle="No lessons scheduled"
+        emptyDescription="Booked driving lessons will appear here."
+      />
 
-      <section className="rounded-xl border border-slate-200 bg-white shadow-sm">
-        <div className="flex flex-col gap-3 border-b border-slate-100 p-4 sm:flex-row">
-          <input
-            type="date"
-            value={dateFilter}
-            onChange={(e) => setDateFilter(e.target.value)}
-            className="rounded-lg border border-slate-300 px-3 py-2 text-sm"
-          />
-          <select
-            value={statusFilter}
-            onChange={(e) => setStatusFilter(e.target.value)}
-            className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm"
-          >
-            <option value="">All statuses</option>
-            <option value="SCHEDULED">Scheduled</option>
-            <option value="RESCHEDULED">Rescheduled</option>
-            <option value="COMPLETED">Completed</option>
-            <option value="CANCELLED">Cancelled</option>
-          </select>
-          {(dateFilter || statusFilter) && (
-            <button
-              type="button"
-              onClick={() => {
-                setDateFilter('');
-                setStatusFilter('');
-              }}
-              className="rounded-lg border border-slate-200 px-3 py-2 text-xs text-slate-600 hover:bg-slate-50"
-            >
-              Clear filters
-            </button>
-          )}
-        </div>
-
-        <div className="overflow-x-auto">
-          <table className="w-full text-left text-sm">
-            <thead className="bg-slate-50 text-xs uppercase tracking-wider text-slate-500">
-              <tr>
-                <th className="px-5 py-3 font-medium">Lesson / Time</th>
-                <th className="px-5 py-3 font-medium">Learner &amp; Course</th>
-                <th className="px-5 py-3 font-medium">Instructor</th>
-                <th className="px-5 py-3 font-medium">Vehicle</th>
-                <th className="px-5 py-3 font-medium">Status</th>
-                <th className="px-5 py-3 text-right font-medium">Actions</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-100">
-              {loading ? (
-                <tr>
-                  <td colSpan={6} className="px-5 py-10 text-center">
-                    <Loader2 className="mx-auto h-5 w-5 animate-spin text-brand-600" />
-                  </td>
-                </tr>
-              ) : lessons.length === 0 ? (
-                <tr>
-                  <td colSpan={6} className="px-5 py-10 text-center text-slate-500">
-                    <CalendarClock className="mx-auto mb-2 h-6 w-6 text-slate-300" />
-                    No lessons scheduled yet.
-                  </td>
-                </tr>
-              ) : (
-                lessons.map((l) => {
-                  const isUpcoming = l.status === 'SCHEDULED' || l.status === 'RESCHEDULED';
-                  return (
-                    <tr key={l.id} className="hover:bg-slate-50/70">
-                      <td className="px-5 py-3">
-                        <p className="font-medium text-navy-900">{formatDateTime(l.scheduledStart)}</p>
-                        <p className="font-mono text-[11px] text-slate-400">
-                          {l.lessonCode} · {l.durationMinutes} min
-                        </p>
-                      </td>
-                      <td className="px-5 py-3 text-xs">
-                        <p className="font-medium text-navy-900">{l.learner?.fullName}</p>
-                        <p className="text-slate-500">{l.enrollment?.course?.name}</p>
-                      </td>
-                      <td className="px-5 py-3 text-xs text-slate-700">{l.instructor?.fullName}</td>
-                      <td className="px-5 py-3 text-xs text-slate-700">
-                        <span className="font-mono">{l.vehicle?.vehicleCode}</span>
-                        <span className="block text-[11px] text-slate-400">
-                          {l.vehicle?.registrationNumber}
-                        </span>
-                      </td>
-                      <td className="px-5 py-3">
-                        <span
-                          className={`inline-flex rounded-full px-2.5 py-0.5 text-xs font-medium ${
-                            statusBadge[l.status] || 'bg-slate-100 text-slate-700'
-                          }`}
-                        >
-                          {l.status}
-                        </span>
-                        {l.creditConsumed && l.status === 'CANCELLED' && (
-                          <span className="mt-1 block text-[10px] text-red-600">
-                            Credit consumed (&lt;3h)
-                          </span>
-                        )}
-                      </td>
-                      <td className="px-5 py-3 text-right">
-                        <div className="flex justify-end gap-1.5">
-                          {canComplete && l.status !== 'CANCELLED' && (
-                            <button
-                              type="button"
-                              onClick={() => {
-                                setFormError(null);
-                                setAssessLesson(l);
-                              }}
-                              className="rounded-lg border border-navy-200 bg-slate-50 px-2.5 py-1 text-xs font-medium text-navy-800 hover:bg-slate-100"
-                            >
-                              Assess
-                            </button>
-                          )}
-                          {isUpcoming && canComplete && (
-                            <button
-                              type="button"
-                              onClick={() => handleComplete(l.id)}
-                              className="rounded-lg border border-brand-200 bg-brand-50 px-2.5 py-1 text-xs font-medium text-brand-700 hover:bg-brand-100"
-                            >
-                              Complete
-                            </button>
-                          )}
-                          {isUpcoming && canBook && (
-                            <button
-                              type="button"
-                              onClick={() => handleCancel(l)}
-                              className="rounded-lg border border-slate-200 px-2.5 py-1 text-xs font-medium text-slate-600 hover:bg-red-50 hover:text-red-600"
-                            >
-                              Cancel
-                            </button>
-                          )}
-                        </div>
-                      </td>
-                    </tr>
-                  );
-                })
+      <DetailDrawer
+        open={Boolean(selected)}
+        onClose={() => setSelected(null)}
+        title={selected?.learner?.fullName || 'Lesson Details'}
+        subtitle={selected?.lessonCode}
+        status={selected?.status}
+        footer={
+          selected && (
+            <>
+              {canComplete && selected.status !== 'CANCELLED' && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setFormError(null);
+                    setAssessLesson(selected);
+                  }}
+                  className="rounded-md border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-navy-900 hover:bg-slate-50"
+                >
+                  Assess Skills
+                </button>
               )}
-            </tbody>
-          </table>
-        </div>
-      </section>
+              {(selected.status === 'SCHEDULED' || selected.status === 'RESCHEDULED') &&
+                canComplete && (
+                  <button
+                    type="button"
+                    onClick={() => handleComplete(selected.id)}
+                    className="rounded-md bg-brand-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-brand-700"
+                  >
+                    Mark Complete
+                  </button>
+                )}
+            </>
+          )
+        }
+      >
+        {selected && (
+          <>
+            <DetailSection title="Lesson Info">
+              <dl className="grid grid-cols-2 gap-3">
+                <DetailField label="Scheduled" value={formatDateTime(selected.scheduledStart)} fullWidth />
+                <DetailField label="Duration" value={`${selected.durationMinutes} min`} />
+                <DetailField label="Course" value={selected.enrollment?.course?.name} />
+                <DetailField label="Instructor" value={selected.instructor?.fullName} />
+                <DetailField
+                  label="Vehicle"
+                  value={`${selected.vehicle?.vehicleCode} (${selected.vehicle?.registrationNumber})`}
+                  mono
+                />
+                <DetailField label="Home Pickup" value={selected.homePickup ? 'Yes' : 'No'} />
+                <DetailField
+                  label="Credit Consumed"
+                  value={selected.creditConsumed ? 'Yes' : 'No'}
+                />
+                <DetailField label="Pickup Address" value={selected.pickupAddress} fullWidth />
+                <DetailField label="Notes" value={selected.notes} fullWidth />
+              </dl>
+            </DetailSection>
+            <DetailSection title="Activity History">
+              <ActivityTimeline
+                items={[
+                  selected.completedAt && {
+                    label: 'Lesson completed',
+                    timestamp: selected.completedAt,
+                  },
+                  selected.cancelledAt && {
+                    label: 'Lesson cancelled',
+                    detail: selected.cancelReason || undefined,
+                    timestamp: selected.cancelledAt,
+                  },
+                  {
+                    label: 'Lesson booked',
+                    detail: `${selected.lessonCode} scheduled`,
+                    timestamp: selected.createdAt,
+                  },
+                ].filter(Boolean)}
+              />
+            </DetailSection>
+          </>
+        )}
+      </DetailDrawer>
+
+      <ConfirmDialog
+        open={Boolean(cancelTarget)}
+        onClose={() => setCancelTarget(null)}
+        onConfirm={confirmCancel}
+        loading={cancelling}
+        title={`Cancel lesson ${cancelTarget?.lessonCode || ''}?`}
+        confirmLabel="Cancel Lesson"
+        tone="danger"
+        description={
+          cancelTarget &&
+          (new Date(cancelTarget.scheduledStart).getTime() - Date.now()) / (1000 * 60 * 60) < 3
+            ? 'This lesson starts in less than 3 hours. Cancelling WILL still consume 1 lesson credit.'
+            : 'This will remove the booking from the schedule. No lesson credit will be consumed.'
+        }
+      />
 
       {assessLesson && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-navy-900/40 p-4">
-          <div className="max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-xl border border-slate-200 bg-white p-6 shadow-xl">
+          <div className="max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-lg border border-slate-200 bg-white p-5 shadow-popover">
             <div className="flex items-center justify-between border-b border-slate-100 pb-3">
-              <h4 className="text-base font-semibold text-navy-900">
+              <h4 className="text-sm font-semibold text-navy-900">
                 Assess {assessLesson.learner?.fullName} ({assessLesson.lessonCode})
               </h4>
               <button
                 type="button"
                 onClick={() => setAssessLesson(null)}
-                className="rounded p-1 hover:bg-slate-100"
+                className="rounded-md p-1 text-slate-400 hover:bg-slate-100"
               >
-                <X className="h-5 w-5 text-slate-400" />
+                <X className="h-4 w-4" />
               </button>
             </div>
             {formError && (
-              <div className="mt-3 rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700">
+              <div className="mt-3 rounded-md border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-700">
                 {formError}
               </div>
             )}
@@ -450,13 +505,13 @@ export default function SchedulePage() {
                 placeholder="Instructor feedback..."
                 value={assessForm.feedback}
                 onChange={(e) => setAssessForm((f) => ({ ...f, feedback: e.target.value }))}
-                className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                className="w-full rounded-md border border-slate-200 px-3 py-2"
               />
               <input
                 placeholder="Practice focus / homework (optional)"
                 value={assessForm.homework}
                 onChange={(e) => setAssessForm((f) => ({ ...f, homework: e.target.value }))}
-                className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                className="w-full rounded-md border border-slate-200 px-3 py-2"
               />
               <label className="flex items-center gap-2 text-slate-700">
                 <input
@@ -466,20 +521,20 @@ export default function SchedulePage() {
                 />
                 <span>Mark learner ready for RTO driving test</span>
               </label>
-              <div className="flex justify-end gap-2 pt-2">
+              <div className="flex justify-end gap-2 border-t border-slate-100 pt-3">
                 <button
                   type="button"
                   onClick={() => setAssessLesson(null)}
-                  className="rounded-lg border border-slate-200 px-4 py-2 text-sm text-slate-600"
+                  className="rounded-md border border-slate-200 px-3.5 py-1.5 font-medium text-slate-600 hover:bg-slate-50"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
                   disabled={saving}
-                  className="inline-flex items-center gap-2 rounded-lg bg-brand-600 px-4 py-2 text-sm font-medium text-white hover:bg-brand-700 disabled:opacity-60"
+                  className="inline-flex items-center gap-1.5 rounded-md bg-brand-600 px-3.5 py-1.5 font-medium text-white hover:bg-brand-700 disabled:opacity-60"
                 >
-                  {saving && <Loader2 className="h-4 w-4 animate-spin" />}
+                  {saving && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
                   <span>Save Assessment</span>
                 </button>
               </div>
@@ -490,25 +545,25 @@ export default function SchedulePage() {
 
       {showBook && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-navy-900/40 p-4">
-          <div className="max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-xl border border-slate-200 bg-white p-6 shadow-xl">
+          <div className="max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-lg border border-slate-200 bg-white p-5 shadow-popover">
             <div className="flex items-center justify-between border-b border-slate-100 pb-3">
-              <h4 className="text-base font-semibold text-navy-900">Book Driving Lesson</h4>
+              <h4 className="text-sm font-semibold text-navy-900">Book Driving Lesson</h4>
               <button
                 type="button"
                 onClick={() => setShowBook(false)}
-                className="rounded p-1 hover:bg-slate-100"
+                className="rounded-md p-1 text-slate-400 hover:bg-slate-100"
               >
-                <X className="h-5 w-5 text-slate-400" />
+                <X className="h-4 w-4" />
               </button>
             </div>
             {formError && (
-              <div className="mt-3 rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700">
+              <div className="mt-3 rounded-md border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-700">
                 {formError}
               </div>
             )}
-            <form onSubmit={handleBook} className="mt-4 space-y-3 text-sm">
+            <form onSubmit={handleBook} className="mt-4 space-y-3 text-xs">
               <div>
-                <label className="block text-xs font-medium text-navy-800">Active Enrollment</label>
+                <label className="block font-medium text-slate-600">Active Enrollment</label>
                 <select
                   required
                   value={bookForm.enrollmentId}
@@ -516,7 +571,7 @@ export default function SchedulePage() {
                     setAvail(null);
                     setBookForm((f) => ({ ...f, enrollmentId: e.target.value }));
                   }}
-                  className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2"
+                  className="mt-1 w-full rounded-md border border-slate-200 bg-white px-3 py-2"
                 >
                   <option value="">Select enrollment...</option>
                   {enrollments.map((enr) => (
@@ -529,7 +584,7 @@ export default function SchedulePage() {
               </div>
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-xs font-medium text-navy-800">Date</label>
+                  <label className="block font-medium text-slate-600">Date</label>
                   <input
                     required
                     type="date"
@@ -538,11 +593,11 @@ export default function SchedulePage() {
                       setAvail(null);
                       setBookForm((f) => ({ ...f, date: e.target.value }));
                     }}
-                    className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2"
+                    className="mt-1 w-full rounded-md border border-slate-200 px-3 py-2"
                   />
                 </div>
                 <div>
-                  <label className="block text-xs font-medium text-navy-800">Start Time (IST)</label>
+                  <label className="block font-medium text-slate-600">Start Time (IST)</label>
                   <input
                     required
                     type="time"
@@ -553,11 +608,11 @@ export default function SchedulePage() {
                       setAvail(null);
                       setBookForm((f) => ({ ...f, time: e.target.value }));
                     }}
-                    className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2"
+                    className="mt-1 w-full rounded-md border border-slate-200 px-3 py-2"
                   />
                 </div>
               </div>
-              <div className="flex flex-wrap gap-4 text-xs text-slate-700">
+              <div className="flex flex-wrap gap-4 text-slate-700">
                 <label className="flex items-center gap-2">
                   <input
                     type="checkbox"
@@ -583,7 +638,7 @@ export default function SchedulePage() {
                   placeholder="Pickup address"
                   value={bookForm.pickupAddress}
                   onChange={(e) => setBookForm((f) => ({ ...f, pickupAddress: e.target.value }))}
-                  className="w-full rounded-lg border border-slate-300 px-3 py-2"
+                  className="w-full rounded-md border border-slate-200 px-3 py-2"
                 />
               )}
 
@@ -591,13 +646,13 @@ export default function SchedulePage() {
                 type="button"
                 onClick={checkAvailability}
                 disabled={checkingAvail}
-                className="w-full rounded-lg border border-navy-800 bg-slate-50 px-3 py-2 text-xs font-semibold text-navy-900 hover:bg-slate-100"
+                className="w-full rounded-md border border-slate-300 bg-slate-50 px-3 py-2 font-medium text-navy-900 hover:bg-slate-100"
               >
                 {checkingAvail ? 'Checking slot...' : 'Check Available Instructors & Vehicles'}
               </button>
 
               {avail && (
-                <div className="grid grid-cols-2 gap-3 rounded-lg border border-brand-200 bg-brand-50/50 p-3 text-xs">
+                <div className="grid grid-cols-2 gap-3 rounded-md border border-brand-200 bg-brand-50/50 p-3">
                   <div>
                     <label className="block font-medium text-navy-800">
                       Instructor ({avail.availableInstructors.length} free)
@@ -605,7 +660,7 @@ export default function SchedulePage() {
                     <select
                       value={bookForm.instructorId}
                       onChange={(e) => setBookForm((f) => ({ ...f, instructorId: e.target.value }))}
-                      className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-2 py-1.5"
+                      className="mt-1 w-full rounded-md border border-slate-200 bg-white px-2 py-1.5"
                     >
                       <option value="">Auto-assign</option>
                       {avail.availableInstructors.map((i) => (
@@ -622,7 +677,7 @@ export default function SchedulePage() {
                     <select
                       value={bookForm.vehicleId}
                       onChange={(e) => setBookForm((f) => ({ ...f, vehicleId: e.target.value }))}
-                      className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-2 py-1.5"
+                      className="mt-1 w-full rounded-md border border-slate-200 bg-white px-2 py-1.5"
                     >
                       <option value="">Auto-assign</option>
                       {avail.availableVehicles.map((v) => (
@@ -635,20 +690,20 @@ export default function SchedulePage() {
                 </div>
               )}
 
-              <div className="flex justify-end gap-2 pt-2">
+              <div className="flex justify-end gap-2 border-t border-slate-100 pt-3">
                 <button
                   type="button"
                   onClick={() => setShowBook(false)}
-                  className="rounded-lg border border-slate-200 px-4 py-2 text-sm text-slate-600"
+                  className="rounded-md border border-slate-200 px-3.5 py-1.5 font-medium text-slate-600 hover:bg-slate-50"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
                   disabled={saving}
-                  className="inline-flex items-center gap-2 rounded-lg bg-brand-600 px-4 py-2 text-sm font-medium text-white hover:bg-brand-700 disabled:opacity-60"
+                  className="inline-flex items-center gap-1.5 rounded-md bg-brand-600 px-3.5 py-1.5 font-medium text-white hover:bg-brand-700 disabled:opacity-60"
                 >
-                  {saving && <Loader2 className="h-4 w-4 animate-spin" />}
+                  {saving && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
                   <span>Confirm Booking</span>
                 </button>
               </div>

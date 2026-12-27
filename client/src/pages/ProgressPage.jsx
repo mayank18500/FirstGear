@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useParams } from 'react-router-dom';
 import { AlertCircle, CheckCircle2, Copy, Loader2, Share2 } from 'lucide-react';
+import { useAuth } from '../context/AuthContext';
 import { extractApiError, progressApi } from '../services/api';
 
 const SKILL_LABELS = [
@@ -14,6 +15,8 @@ const SKILL_LABELS = [
 ];
 
 export default function ProgressPage({ parentMode = false, selfMode = false }) {
+  const { role } = useAuth();
+  const canManageParentAccess = role === 'ADMIN' || role === 'STAFF' || role === 'LEARNER';
   const { learnerId, shareToken } = useParams();
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -198,8 +201,8 @@ export default function ProgressPage({ parentMode = false, selfMode = false }) {
         </section>
       </div>
 
-      {/* Parent Access Sharing Control (hidden in parentMode) */}
-      {!parentMode && (
+      {/* Parent Access Sharing Control (hidden in parentMode and for INSTRUCTOR) */}
+      {!parentMode && canManageParentAccess && (
         <section className="rounded-xl border border-slate-200 bg-white p-6 shadow-sm">
           <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
             <div className="flex items-start gap-3">
